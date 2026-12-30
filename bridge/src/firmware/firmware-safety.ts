@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import { basename, isAbsolute } from "node:path";
 
-import { BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES } from "./ble-memory-budget.ts";
+import {
+  BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES,
+  BLE_RUNTIME_MINIMUM_FREE_INTERNAL_BYTES,
+  BLE_RUNTIME_REQUIRED_LARGEST_BLOCK_BYTES,
+} from "./ble-memory-budget.ts";
 import { gateScopeRecordViolations, hasGateScopeRecordTypes, type GateScope, type GateScopeRecord } from "./gate-scope.ts";
 
 export const STOPWATCH_APP_OFFSET = 0x20000;
@@ -25,6 +29,8 @@ export interface FirmwareCandidateFacts {
   readonly binarySha256: string;
   readonly binaryMtimeMs: number;
   readonly newestSourceMtimeMs: number;
+  /** The build directory's CMakeCache.txt records VIBECODING_BLE_RUNTIME:BOOL=ON. */
+  readonly bleRuntimeConfigured: boolean;
   readonly bleStartLinked: boolean;
   readonly bleMemoryTelemetryLinked: boolean;
   readonly audioInputReadCallsites: number;
@@ -61,7 +67,7 @@ export function parseEspToolMac(output: string): string {
   return first;
 }
 
-export function reviewStableFirmwareCandidate(facts: FirmwareCandidateFacts): FirmwareCandidateReview {
+export function reviewFirmwareCandidate(facts: FirmwareCandidateFacts): FirmwareCandidateReview {
   const violations: string[] = [];
   const reserveBytes = facts.appPartitionBytes - facts.binaryBytes;
   if (facts.projectName !== "StopWatch-UserDemo") violations.push("unexpected-project");
@@ -72,9 +78,10 @@ export function reviewStableFirmwareCandidate(facts: FirmwareCandidateFacts): Fi
   if (reserveBytes < MINIMUM_APP_RESERVE_BYTES) violations.push("insufficient-app-reserve");
   if (!/^[0-9a-f]{64}$/u.test(facts.binarySha256)) violations.push("invalid-binary-sha256");
   if (facts.binaryMtimeMs < facts.newestSourceMtimeMs) violations.push("stale-build-artifact");
-  // Stable candidates must not contain a reachable BLE start path. BLE stays
-  // behind a separate experimental memory/HIL gate until it passes on hardware.
-  if (facts.bleStartLinked) violations.push("ble-start-linked-in-stable-candidate");
+  // BLE is a standard feature: a candidate built without it (a stale cache, or
+  // the no-BLE developer baseline) must never reach a watch.
+  if (!facts.bleRuntimeConfigured) violations.push("ble-runtime-not-configured");
+  if (!facts.bleStartLinked) violations.push("ble-runtime-not-linked");
   if (!facts.bleMemoryTelemetryLinked) violations.push("ble-memory-telemetry-not-linked");
   if (facts.audioInputReadCallsites !== 1) violations.push("audio-input-not-single-owner");
   if (!facts.buildPassed) violations.push("firmware-build-failed");
@@ -84,8 +91,13 @@ export function reviewStableFirmwareCandidate(facts: FirmwareCandidateFacts): Fi
   return { passed: violations.length === 0, violations, reserveBytes };
 }
 
+export const REVIEWED_MANIFEST_VERSION = 4;
+export const REVIEWED_FIRMWARE_PROFILE = "standard-ble-runtime";
+/** A reviewed candidate is flashable for at most this long after review. */
+export const REVIEWED_MANIFEST_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
 export interface ReviewedFirmwareManifest {
-  readonly version: 3;
+  readonly version: 4;
   readonly status: "passed";
   readonly createdAt: string;
   readonly expiresAt: string;
@@ -95,12 +107,12 @@ export interface ReviewedFirmwareManifest {
   readonly binaryBytes: number;
   readonly binarySha256: string;
   readonly review: {
-    readonly profile: "stable-no-ble-runtime";
+    readonly profile: "standard-ble-runtime";
     readonly automatedTests: number;
     readonly hostFixtures: number;
     readonly reserveBytes: number;
     readonly bleStaticDiramDeltaBytes: number;
-    readonly bleProbeDiramFreeBytes: number;
+    readonly bleRuntimeDiramFreeBytes: number;
     readonly bleRequiredDiramFreeBytes: number;
     readonly testScope: GateScope;
     readonly testBase: string | null;
@@ -115,9 +127,15 @@ export function validateReviewedManifest(
 ): ReviewedFirmwareManifest {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid firmware manifest");
   const manifest = value as Record<string, unknown>;
+  // Versions 2 (the former separate BLE HIL candidate) and 3 (the former
+  // firmware without BLE) are not flashable by this tool.
+  if (manifest.version === 2 || manifest.version === 3) {
+    throw new Error(`Firmware manifest version ${String(manifest.version)} predates the standard BLE firmware; ` +
+      "run firmware:review again");
+  }
   const keys = Object.keys(manifest).sort().join(",");
   if (keys !== "appOffset,appPartitionBytes,binaryBytes,binaryPath,binarySha256,createdAt,expiresAt,review,status,version" ||
-      manifest.version !== 3 || manifest.status !== "passed" || typeof manifest.createdAt !== "string" ||
+      manifest.version !== REVIEWED_MANIFEST_VERSION || manifest.status !== "passed" || typeof manifest.createdAt !== "string" ||
       typeof manifest.expiresAt !== "string" ||
       typeof manifest.binaryPath !== "string" || typeof manifest.binarySha256 !== "string" ||
       typeof manifest.binaryBytes !== "number" || typeof manifest.appOffset !== "number" ||
@@ -126,12 +144,12 @@ export function validateReviewedManifest(
     throw new Error("Invalid firmware manifest fields");
   }
   const review = manifest.review as Record<string, unknown>;
-  if (Object.keys(review).sort().join(",") !== "automatedTests,bleProbeDiramFreeBytes,bleRequiredDiramFreeBytes,bleStaticDiramDeltaBytes,hostFixtures,profile,reserveBytes,selectedFixtures,selectedTestFiles,testBase,testScope" ||
+  if (Object.keys(review).sort().join(",") !== "automatedTests,bleRequiredDiramFreeBytes,bleRuntimeDiramFreeBytes,bleStaticDiramDeltaBytes,hostFixtures,profile,reserveBytes,selectedFixtures,selectedTestFiles,testBase,testScope" ||
       !hasGateScopeRecordTypes(review) ||
-      review.profile !== "stable-no-ble-runtime" || typeof review.automatedTests !== "number" ||
+      review.profile !== REVIEWED_FIRMWARE_PROFILE || typeof review.automatedTests !== "number" ||
       typeof review.hostFixtures !== "number" || typeof review.reserveBytes !== "number" ||
       typeof review.bleStaticDiramDeltaBytes !== "number" ||
-      typeof review.bleProbeDiramFreeBytes !== "number" ||
+      typeof review.bleRuntimeDiramFreeBytes !== "number" ||
       typeof review.bleRequiredDiramFreeBytes !== "number") {
     throw new Error("Invalid firmware review fields");
   }
@@ -152,17 +170,17 @@ export function validateReviewedManifest(
         review.hostFixtures as number).length > 0 ||
       review.reserveBytes < MINIMUM_APP_RESERVE_BYTES ||
       !Number.isSafeInteger(review.bleStaticDiramDeltaBytes) || review.bleStaticDiramDeltaBytes < 0 ||
-      !Number.isSafeInteger(review.bleProbeDiramFreeBytes) ||
+      !Number.isSafeInteger(review.bleRuntimeDiramFreeBytes) ||
       !Number.isSafeInteger(review.bleRequiredDiramFreeBytes) ||
       review.bleRequiredDiramFreeBytes !== BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES ||
-      review.bleProbeDiramFreeBytes < review.bleRequiredDiramFreeBytes ||
+      review.bleRuntimeDiramFreeBytes < review.bleRequiredDiramFreeBytes ||
       manifest.appPartitionBytes - manifest.binaryBytes !== review.reserveBytes) {
-    throw new Error("Firmware manifest does not satisfy the stable gate");
+    throw new Error("Firmware manifest does not satisfy the firmware gate");
   }
   const createdAt = Date.parse(manifest.createdAt);
   const expiresAt = Date.parse(manifest.expiresAt);
   if (!Number.isFinite(createdAt) || !Number.isFinite(expiresAt) || createdAt > now.getTime() + 60_000 ||
-      expiresAt <= now.getTime() || expiresAt - createdAt > 24 * 60 * 60 * 1000) {
+      expiresAt <= now.getTime() || expiresAt - createdAt > REVIEWED_MANIFEST_MAX_AGE_MS) {
     throw new Error("Firmware manifest is expired or has invalid timestamps");
   }
   return value as ReviewedFirmwareManifest;
@@ -190,6 +208,10 @@ export function parseFirmwareFlashArguments(argv: readonly string[]): FlashReque
   const values = new Map<string, string>();
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
+    if (argument === "--experimental-ble-hil") {
+      throw new Error("--experimental-ble-hil is gone: BLE is part of the standard firmware now. " +
+        "Use firmware:review, then firmware:flash");
+    }
     if (argument === "--execute") {
       if (execute) throw new Error("Duplicate --execute");
       execute = true;
@@ -295,8 +317,9 @@ function expectedBleMemoryGate(nativeApps: boolean, wifiStarted: boolean,
                                largestInternal: number, freeInternal: number): string {
   if (!nativeApps) return "native_apps_not_ready";
   if (wifiStarted) return "wifi_already_started";
-  if (largestInternal < 0x9800 + 8 * 1024) return "largest_block_insufficient";
-  if (freeInternal < 64 * 1024) return "free_internal_insufficient";
+  // The same thresholds as the firmware's own gate (watch_bridge_ble_gate.h).
+  if (largestInternal < BLE_RUNTIME_REQUIRED_LARGEST_BLOCK_BYTES) return "largest_block_insufficient";
+  if (freeInternal < BLE_RUNTIME_MINIMUM_FREE_INTERNAL_BYTES) return "free_internal_insufficient";
   return "ready";
 }
 

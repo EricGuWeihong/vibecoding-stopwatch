@@ -1,5 +1,7 @@
 # Windows BLE HIL and USB Pairing Refactor on Current Main
 
+> 已被取代：BLE 已并入标准固件，独立的实验固件与 HIL 审查/刷写工具已删除。现行流程见 [固件开发与真机刷新安全门](../../development/firmware-safety-gates.md)。
+
 **Date:** 2026-08-31
 **Baseline:** `origin/main` at `89bae2c`
 **Scope:** Windows BLE runtime adaptation, safe Windows USB pairing, and a

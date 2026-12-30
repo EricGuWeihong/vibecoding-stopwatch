@@ -152,10 +152,14 @@ export async function runBridgeDoctor(options: DoctorOptions = {}): Promise<Doct
     if (!hook) throw new Error("Claude Hook is not configured");
   }, "Claude PermissionRequest Hook configuration is valid");
   const blePath = options.configDirectory ? join(directory, "ble-helper.json") : defaultBleHelperConfigPath();
-  const ble = await configuredCheck(blePath, async () => {
+  const bleConfigured = await configuredCheck(blePath, async () => {
     const config = await loadBleHelperConfig(blePath, targetPlatform);
     if (!config) throw new Error("BLE helper is not configured");
   }, "native BLE helper configuration is valid");
+  // BLE is optional: without a helper the Watch simply uses Wi-Fi (its factory
+  // default). Reported, never counted against readiness.
+  const bleOptional = bleConfigured.status === "missing";
+  const ble: DoctorCheck = bleOptional ? { status: "missing", detail: "not configured (Wi-Fi only)" } : bleConfigured;
   let usb: DoctorCheck;
   try {
     const ports = await (options.findUsbPorts ?? findWatchUsbPorts)(targetPlatform);
@@ -195,7 +199,9 @@ export async function runBridgeDoctor(options: DoctorOptions = {}): Promise<Doct
       bleGatt = assessment.record.ble.gatt === "ready"
         ? { status: "ready", detail: "BLE GATT session reports ready" }
         : assessment.record.ble.gatt === "disabled"
-          ? { status: "not_ready", detail: "BLE runtime is disabled" }
+          ? bleOptional
+            ? { status: "missing", detail: "not configured (Wi-Fi only)" }
+            : { status: "not_ready", detail: "BLE runtime is disabled" }
           : { status: "not_ready", detail: "BLE GATT session is not ready" };
       authentication = assessment.record.authentication.result === "none"
         ? { status: "missing", detail: "no authenticated Watch exchange recorded" }

@@ -54,9 +54,10 @@ extern "C" void app_main(void)
     bridgeReceiver.setNativeAppsReady();
     vibecoding::logBleMemoryCheckpoint(vibecoding::BleMemoryCheckpoint::NativeAppsReady, true,
                                       bridgeReceiver.wifiStarted());
-    // BLE transport remains compiled for host-side verification, but is not
-    // started until its fixed controller-memory budget passes the stability
-    // gate on this hardware. Never trade launcher stability for transport.
+    // The receiver starts BLE only on request (BLE ONLY, or AUTO after Wi-Fi
+    // fails), after Wi-Fi is torn down and only if the runtime memory gate
+    // passes; a refusal leaves the watch on Wi-Fi. Never trade launcher
+    // stability for transport.
 
     // Main loop
     while (1) {

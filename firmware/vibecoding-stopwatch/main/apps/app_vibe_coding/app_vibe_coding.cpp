@@ -1882,12 +1882,15 @@ void AppVibeCoding::buildSettings()
 #if VIBECODING_BLE_RUNTIME
     // Mode and live link both matter and are not the same thing: AUTO can be
     // sitting on either radio, and a mode that cannot be reached needs to be
-    // visibly distinct from one that simply has not switched yet.
+    // visibly distinct from one that simply has not switched yet. After a
+    // refused or failed BLE start the watch waits out a cooldown on Wi-Fi; say
+    // so instead of letting BLE ONLY / WI-FI look like the setting was ignored.
     char connectionText[40] = {};
     std::snprintf(connectionText, sizeof(connectionText), "%s / %s",
                   vibecoding::transportPreferenceText(receiver.transportPreference()),
                   receiver.transport() == vibecoding::ReceiverTransport::Ble ? "BLE"
                       : receiver.transport() == vibecoding::ReceiverTransport::Switching ? "..."
+                      : receiver.bleCooldownActive() ? "BLE COOLDOWN"
                       : "WI-FI");
     const char* connection = connectionText;
 #else

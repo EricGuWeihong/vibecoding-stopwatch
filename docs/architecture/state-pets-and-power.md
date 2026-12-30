@@ -63,7 +63,7 @@ displayState, selected, unread,
 elapsed, batteryMode, theme, animationBudget
 ```
 
-不消费完整 Prompt、项目文件或 Provider 凭据。Renderer 只能从已注册资源表按 `assetId` 取图；不能在绘制代码里把 Provider 映射到单一宠物，也不能用色相变换伪造另一角色。默认配置使用 `codex.pet.default`、`claude.buddy.default` 与 `dsh.pet.whale`，后续 App Profile 可覆盖。`dsh.pet.whale` 是社区二创的 DeepSeek「大肥鱼」鲸鱼娘（非 DeepSeek 官方形象；原型「溟月」出自 B 站 @上善无形，女仆版设计出自 B 站 @ZipZipPipe），动画取自 [dsh-pet](https://github.com/PC2005-cloud/dsh-pet)。形象授权 CC BY-NC-SA 4.0：仅限非商业使用，须署名，衍生作品以相同协议共享。资源由 `firmware/vibecoding-stopwatch/tools/convert_dsh_whale_pet.py` 生成：待机 `pet_dsh_whale`（挥手）与点按反应 `pet_dsh_whale_tap`（开心跳 + 爱心，播一遍后切回待机），两者共用同一套源到画布映射（`--scale 0.45 --center-x 320 --baseline-y 331 --canvas-height 144 --feet-y 142`，固件对鲸鱼娘上移 12 px 让脚与其他宠物对齐），为满足 BLE 实验固件的 512 KiB 分区余量，两段动画合计约 175 KB（待机 32 色、点按 40 色），并做了调色（饱和度 1.5、gamma 0.95、对比 1.2、亮度 0.9、锐化 40），蓝色明度接近网上流行原画，饱和度略高以免在手表上发灰。资源包包含 Sprite、帧率、状态映射、版权/许可证元数据和尺寸限制。
+不消费完整 Prompt、项目文件或 Provider 凭据。Renderer 只能从已注册资源表按 `assetId` 取图；不能在绘制代码里把 Provider 映射到单一宠物，也不能用色相变换伪造另一角色。默认配置使用 `codex.pet.default`、`claude.buddy.default` 与 `dsh.pet.whale`，后续 App Profile 可覆盖。`dsh.pet.whale` 是社区二创的 DeepSeek「大肥鱼」鲸鱼娘（非 DeepSeek 官方形象；原型「溟月」出自 B 站 @上善无形，女仆版设计出自 B 站 @ZipZipPipe），动画取自 [dsh-pet](https://github.com/PC2005-cloud/dsh-pet)。形象授权 CC BY-NC-SA 4.0：仅限非商业使用，须署名，衍生作品以相同协议共享。资源由 `firmware/vibecoding-stopwatch/tools/convert_dsh_whale_pet.py` 生成：待机 `pet_dsh_whale`（挥手）与点按反应 `pet_dsh_whale_tap`（开心跳 + 爱心，播一遍后切回待机），两者共用同一套源到画布映射（`--scale 0.45 --center-x 320 --baseline-y 331 --canvas-height 144 --feet-y 142`，固件对鲸鱼娘上移 12 px 让脚与其他宠物对齐），为满足带 BLE 的标准固件的 512 KiB 分区余量，两段动画合计约 175 KB（待机 32 色、点按 40 色），并做了调色（饱和度 1.5、gamma 0.95、对比 1.2、亮度 0.9、锐化 40），蓝色明度接近网上流行原画，饱和度略高以免在手表上发灰。资源包包含 Sprite、帧率、状态映射、版权/许可证元数据和尺寸限制。
 
 ### 内置宠物与许可证
 

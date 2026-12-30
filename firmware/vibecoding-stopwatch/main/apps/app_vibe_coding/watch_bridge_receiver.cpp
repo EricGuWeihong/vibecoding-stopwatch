@@ -106,7 +106,7 @@ void WatchBridgeReceiver::start()
     }
 
     const uint8_t storedPreference =
-        loadTransportPreferenceByte(static_cast<uint8_t>(TransportPreference::Auto));
+        loadTransportPreferenceByte(static_cast<uint8_t>(TransportPreference::WifiOnly));
     if (storedPreference <= static_cast<uint8_t>(TransportPreference::BleOnly)) {
         _transport_preference.store(static_cast<TransportPreference>(storedPreference));
     }
@@ -184,8 +184,8 @@ void WatchBridgeReceiver::setTransportPreference(TransportPreference preference)
 {
     _transport_preference.store(preference);
     // Survive a reboot. Without this the choice lived only in RAM, so any reset
-    // returned the wearer to AUTO - and on a working Wi-Fi that meant BLE never
-    // started again, which read as the setting being ignored.
+    // returned the wearer to the factory default, which read as the setting
+    // being ignored.
     const esp_err_t stored = saveTransportPreferenceByte(static_cast<uint8_t>(preference));
     if (stored != ESP_OK) {
         ESP_LOGW(kTag, "transport preference not persisted: %s", esp_err_to_name(stored));
@@ -197,6 +197,16 @@ void WatchBridgeReceiver::setTransportPreference(TransportPreference preference)
     // A deliberate choice retries a controller that failed before.
     _ble_start_failed = false;
     _transport_unhealthy_tracking = false;
+}
+
+bool WatchBridgeReceiver::bleCooldownActive() const
+{
+#if VIBECODING_BLE_RUNTIME
+    return vibecoding::bleCooldownActive(_ble_start_failed.load(), GetHAL().millis(),
+                                         _last_ble_failure_ms.load());
+#else
+    return false;
+#endif
 }
 
 bool WatchBridgeReceiver::requestBleFallback()
@@ -775,10 +785,6 @@ bool WatchBridgeReceiver::advanceTransportLifecycle()
                  static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
                  static_cast<int>(beforeFree) -
                      static_cast<int>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
-        if (!started) {
-            _ble_start_failed = true;
-            _last_ble_failure_ms = GetHAL().millis();
-        }
         event = started ? LocalTransportEvent::BleStarted : LocalTransportEvent::BleStartFailed;
     } else if (_transport_state == LocalTransportState::StoppingBle) {
         auto& ble = WatchBridgeBleTransport::instance();
@@ -813,6 +819,14 @@ bool WatchBridgeReceiver::advanceTransportLifecycle()
         }
         event = initialized ? LocalTransportEvent::WifiStarted : LocalTransportEvent::WifiStartFailed;
     } else return _transport_state != LocalTransportState::Faulted;
+
+    // A refused memory gate and a failed start both leave the controller down;
+    // both start the cooldown, so neither AUTO nor BLE ONLY rebuilds Wi-Fi only
+    // to tear it down again on the next health observation.
+    if (bleAttemptStartsCooldown(event)) {
+        _ble_start_failed = true;
+        _last_ble_failure_ms = GetHAL().millis();
+    }
 
     const auto transition = advanceLocalTransport(_transport_state, event, mutationInFlight());
     if (!transition.accepted) {

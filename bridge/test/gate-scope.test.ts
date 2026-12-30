@@ -239,7 +239,7 @@ test("core regression set matches every group in the real test directory and def
     assert.ok(coreNodeTests(testFiles).some((file) => group.patterns.some((pattern) => pattern.test(file.split("/").at(-1)!))),
       group.reason);
   }
-  for (const required of ["watch-command", "firmware-safety", "ble-hil-safety", "native-ble-adapter", "pair-watch",
+  for (const required of ["watch-command", "firmware-safety", "native-ble-adapter", "pair-watch",
     "device-registry", "bridge-envelope", "watch-exchange-service"]) {
     assert.ok(coreNodeTests(testFiles).includes(`bridge/test/${required}.test.ts`), required);
   }

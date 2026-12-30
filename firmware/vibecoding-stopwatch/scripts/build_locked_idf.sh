@@ -15,4 +15,4 @@ export ESP_ROM_ELF_DIR="$IDF_TOOLS_PATH/tools/esp-rom-elfs/20241011"
 export PATH="$PYTHON_ENV/bin:$IDF_TOOLS_PATH/tools/cmake/3.30.2/CMake.app/Contents/bin:$IDF_TOOLS_PATH/tools/ninja/1.12.1:$IDF_TOOLS_PATH/tools/xtensa-esp-elf/esp-14.2.0_20260121/xtensa-esp-elf/bin:$PATH"
 
 cd "$PROJECT_DIR"
-exec "$PYTHON_ENV/bin/python" "$IDF_PATH/tools/idf.py" reconfigure build
+exec "$PYTHON_ENV/bin/python" "$IDF_PATH/tools/idf.py" -D VIBECODING_BLE_RUNTIME=ON reconfigure build

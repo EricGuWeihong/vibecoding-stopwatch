@@ -6,16 +6,20 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import {
+  REVIEWED_FIRMWARE_PROFILE,
+  REVIEWED_MANIFEST_MAX_AGE_MS,
+  REVIEWED_MANIFEST_VERSION,
   STOPWATCH_APP_PARTITION_BYTES,
-  reviewStableFirmwareCandidate,
+  reviewFirmwareCandidate,
   type FirmwareCandidateFacts,
   type ReviewedFirmwareManifest,
   validateReviewedManifest,
 } from "./firmware-safety.ts";
 import { createGitRunner, formatGateSummary, gateScopeRecord, parseGateScopeArguments, planGateScope } from "./gate-scope.ts";
 import { FIXTURES } from "./run-host-fixtures.ts";
-import { reviewBleMemoryArtifacts } from "./review-ble-memory.ts";
+import { BLE_START_SYMBOL, readBleRuntimeCacheValue, reviewBleMemoryArtifacts } from "./review-ble-memory.ts";
 import {
+  firmwareBuildDirectory,
   firmwareBuildInvocation,
   firmwareHostFixtureInvocation,
   firmwareTestArguments,
@@ -27,7 +31,7 @@ import { reportGateFailure } from "./report-failure.ts";
 const execFileAsync = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const FIRMWARE = join(ROOT, "firmware/vibecoding-stopwatch");
-const BUILD = join(FIRMWARE, "build");
+const BUILD = firmwareBuildDirectory(ROOT, "standard");
 const BINARY = join(BUILD, "StopWatch-UserDemo.bin");
 const ELF = join(BUILD, "StopWatch-UserDemo.elf");
 const NODE = process.execPath;
@@ -132,17 +136,19 @@ async function main(): Promise<void> {
     }
   }
 
-  const stableBuild = firmwareBuildInvocation(ROOT, "stable");
-  await timed("stableBuild", () => execFileAsync(stableBuild.executable, [...stableBuild.args], {
-    cwd: stableBuild.cwd, env: stableBuild.environment,
+  // The standard build is the only flashable firmware and always links BLE.
+  const standardBuild = firmwareBuildInvocation(ROOT, "standard");
+  await timed("standardBuild", () => execFileAsync(standardBuild.executable, [...standardBuild.args], {
+    cwd: standardBuild.cwd, env: standardBuild.environment,
     encoding: "utf8", maxBuffer: 32 * 1024 * 1024,
   }));
   if (plan.scope === "full") {
-    // Only full rebuilds the BLE probe; scoped reviews compare against the
-    // existing probe build for the static BLE memory forecast.
-    const probeBuild = firmwareBuildInvocation(ROOT, "ble-probe");
-    await timed("probeBuild", () => execFileAsync(probeBuild.executable, [...probeBuild.args], {
-      cwd: probeBuild.cwd, env: probeBuild.environment,
+    // Only full rebuilds the no-BLE developer baseline; scoped reviews compare
+    // against the existing one for the static DIRAM cost of BLE. The baseline
+    // is measured, never reviewed for flashing.
+    const baselineBuild = firmwareBuildInvocation(ROOT, "no-ble-baseline");
+    await timed("baselineBuild", () => execFileAsync(baselineBuild.executable, [...baselineBuild.args], {
+      cwd: baselineBuild.cwd, env: baselineBuild.environment,
       encoding: "utf8", maxBuffer: 32 * 1024 * 1024,
     }));
   }
@@ -151,8 +157,8 @@ async function main(): Promise<void> {
     bleMemory = await timed("memory", () => reviewBleMemoryArtifacts());
   } catch (error) {
     if (plan.scope === "full") throw error;
-    throw new Error(`BLE memory review needs an existing BLE probe build for --scope ${plan.scope} ` +
-      `(${error instanceof Error ? error.message : String(error)}); run --scope full once`);
+    throw new Error(`BLE memory review needs an existing no-BLE baseline build for --scope ${plan.scope} ` +
+      `(${error instanceof Error ? error.message : String(error)}); run --scope full once first`);
   }
   if (!bleMemory.passed) throw new Error(`BLE memory budget rejected: ${bleMemory.violations.join(", ")}`);
   await Promise.all([access(BINARY), access(ELF)]);
@@ -173,6 +179,19 @@ async function main(): Promise<void> {
   if (missingVoiceSymbols.length > 0) {
     throw new Error(`Voice UI/runtime symbols are missing: ${missingVoiceSymbols.join(", ")}`);
   }
+  // The whole BLE lifecycle, not only start(): stop, exchange, the switch
+  // state machine and the Wi-Fi teardown it depends on.
+  const requiredBleSymbols = [
+    BLE_START_SYMBOL,
+    "vibecoding::WatchBridgeBleTransport::requestStop()",
+    "vibecoding::WatchBridgeBleTransport::exchange(",
+    "vibecoding::WatchBridgeReceiver::advanceTransportLifecycle()",
+    "WifiManager::Deinitialize()",
+  ];
+  const missingBleSymbols = requiredBleSymbols.filter((symbol) => !symbols.stdout.includes(symbol));
+  if (missingBleSymbols.length > 0) {
+    throw new Error(`BLE runtime symbols are missing: ${missingBleSymbols.join(", ")}`);
+  }
   const bytes = await readFile(BINARY);
   const binaryStat = await stat(BINARY);
   const facts: FirmwareCandidateFacts = {
@@ -186,13 +205,14 @@ async function main(): Promise<void> {
       (await stat(join(FIRMWARE, "sdkconfig.defaults"))).mtimeMs,
       (await stat(join(FIRMWARE, "partitions.csv"))).mtimeMs,
     ),
-    bleStartLinked: symbols.stdout.includes("vibecoding::WatchBridgeBleTransport::start()"),
+    bleRuntimeConfigured: await readBleRuntimeCacheValue(BUILD) === "ON",
+    bleStartLinked: symbols.stdout.includes(BLE_START_SYMBOL),
     bleMemoryTelemetryLinked: symbols.stdout.includes("vibecoding::logBleMemoryCheckpoint("),
     audioInputReadCallsites: await countAudioInputReadCallsites(join(FIRMWARE, "main")),
     automatedTests, automatedTestsPassed: true, hostFixtures, hostFixturesPassed: true, buildPassed: true,
     testScope: plan.scope,
   };
-  const review = reviewStableFirmwareCandidate(facts);
+  const review = reviewFirmwareCandidate(facts);
   if (!review.passed) throw new Error(`Firmware candidate rejected: ${review.violations.join(", ")}`);
   const created = new Date();
   const outputDirectory = join(BUILD, "reviewed");
@@ -210,16 +230,16 @@ async function main(): Promise<void> {
   }
   await chmod(reviewedBinary, 0o400);
   const manifest: ReviewedFirmwareManifest = {
-    version: 3, status: "passed", createdAt: created.toISOString(),
-    expiresAt: new Date(created.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+    version: REVIEWED_MANIFEST_VERSION, status: "passed", createdAt: created.toISOString(),
+    expiresAt: new Date(created.getTime() + REVIEWED_MANIFEST_MAX_AGE_MS).toISOString(),
     appOffset: facts.appOffset,
     appPartitionBytes: facts.appPartitionBytes, binaryPath: reviewedBinary,
     binaryBytes: facts.binaryBytes, binarySha256: facts.binarySha256,
     review: {
-      profile: "stable-no-ble-runtime", automatedTests, hostFixtures, reserveBytes: review.reserveBytes,
+      profile: REVIEWED_FIRMWARE_PROFILE, automatedTests, hostFixtures, reserveBytes: review.reserveBytes,
       bleStaticDiramDeltaBytes: bleMemory.staticDiramDeltaBytes,
-      bleProbeDiramFreeBytes: bleMemory.staticDiramFreeAfterProbeBytes,
-      bleRequiredDiramFreeBytes: bleMemory.requiredProbeFreeBytes,
+      bleRuntimeDiramFreeBytes: bleMemory.standardDiramFreeBytes,
+      bleRequiredDiramFreeBytes: bleMemory.requiredStandardFreeBytes,
       ...gateScopeRecord(plan),
     },
   };
@@ -230,7 +250,9 @@ async function main(): Promise<void> {
   console.log(`REVIEW_PASSED ${output}`);
   console.log(`SHA256 ${manifest.binarySha256}`);
   console.log(`TESTS ${automatedTests} FIXTURES ${hostFixtures} RESERVE ${review.reserveBytes}`);
-  console.log(`BLE_STATIC_DELTA ${bleMemory.staticDiramDeltaBytes} PROBE_FREE ${bleMemory.staticDiramFreeAfterProbeBytes} REQUIRED ${bleMemory.requiredProbeFreeBytes}`);
+  console.log(`PROFILE ${manifest.review.profile}`);
+  console.log(`BLE_STATIC_DELTA ${bleMemory.staticDiramDeltaBytes} DIRAM_FREE ${bleMemory.standardDiramFreeBytes} REQUIRED ${bleMemory.requiredStandardFreeBytes}`);
+  console.log("BLE_RUNTIME_GATE_PENDING: capture \"BLE runtime gate: ready largest=X required=Y\" on a real watch; do not release if X - Y < 8192");
   console.log(`MANAGED_COMPONENTS ${managedChecksums.length} FILES ${managedFiles}`);
   process.stdout.write(formatGateSummary(plan, automatedTests, hostFixtures));
   console.log(`TIMING ${timings.join(" ")} total=${((performance.now() - started) / 1000).toFixed(1)}s`);

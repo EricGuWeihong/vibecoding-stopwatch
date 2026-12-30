@@ -1,5 +1,7 @@
 # Security Review: M5 StopWatch VibeCoding
 
+> 已被取代：BLE 已并入标准固件，独立的实验固件与 HIL 审查/刷写工具已删除。现行流程见 [固件开发与真机刷新安全门](../../development/firmware-safety-gates.md)。
+
 ## Scope
 
 Single-pass adversarial review of the VibeCoding Watch app, desktop Bridge, native BLE helpers, voice boundary and simulator state projection.

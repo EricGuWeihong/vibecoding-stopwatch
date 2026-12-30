@@ -1,6 +1,10 @@
 #!/bin/sh
 set -eu
 
+# Developer baseline only: the same firmware without the BLE transport, built
+# so firmware:review --scope full can measure the static DIRAM cost of BLE.
+# Never a flashable candidate.
+
 PROJECT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 WORKSPACE_DIR=$(CDPATH= cd -- "$PROJECT_DIR/../.." && pwd)
 IDF_PATH="$WORKSPACE_DIR/firmware/toolchains/esp-idf-v5.5.4"
@@ -16,4 +20,4 @@ export PATH="$PYTHON_ENV/bin:$IDF_TOOLS_PATH/tools/cmake/3.30.2/CMake.app/Conten
 
 cd "$PROJECT_DIR"
 exec "$PYTHON_ENV/bin/python" "$IDF_PATH/tools/idf.py" \
-    -B build-ble-probe -D VIBECODING_BLE_LINK_PROBE=ON reconfigure build
+    -B build-no-ble-baseline -D VIBECODING_BLE_RUNTIME=OFF reconfigure build

@@ -1,6 +1,6 @@
 # 固件开发与真机刷新安全门
 
-更新日期：2026-08-13
+更新日期：2026-12-30
 
 ## 目标
 
@@ -18,17 +18,20 @@ node bridge/src/firmware/review-firmware.ts
 
 该命令必须依次通过：
 
-- Bridge 全量自动化测试；
-- 11 组固件 Host fixture，并启用 `-Wall -Wextra -Werror`；
-- 锁定的 ESP-IDF v5.5.4 `reconfigure build`；
-- 独立 `build-ble-probe/` 的 BLE 依赖闭包链接与 IDF DIRAM 对比；
+- Bridge 自动化测试（范围由 `--scope` 决定，见 [固件门禁三档](firmware-gate-scopes.md)）；
+- 固件 Host fixture（Windows 用 MSVC `/W4 /WX`，macOS 用脚本）；
+- managed component 校验和与 `test_capture_boot_log.py`；
+- 锁定的 ESP-IDF v5.5.4 标准构建：`-D VIBECODING_BLE_RUNTIME=ON reconfigure build`；
+- `--scope full` 另编一次无 BLE 开发者基线（`-D VIBECODING_BLE_RUNTIME=OFF`），用于 IDF DIRAM 对比（见下文「BLE Runtime 门」）；
 - 工程名、ESP32-S3 target、固定 OTA 应用偏移和分区余量检查；
 - 源码与构建产物新鲜度检查；
-- ELF 中不存在可达的 BLE Runtime `start()`；
-- ELF 中存在稳定入口实际引用的只读 BLE 内存遥测；
+- 构建目录 `CMakeCache.txt` 含 `VIBECODING_BLE_RUNTIME:BOOL=ON`，ELF 含 BLE 生命周期符号与 6 个 Voice 符号；
+- ELF 中存在启动入口实际引用的只读 BLE 内存遥测（`logBleMemoryCheckpoint`）；
+- 单麦克风 owner（恰好一处音频输入读取）；
 - 固件 SHA-256 和至少 512 KiB 应用分区余量。
 
-通过后，工具把镜像复制到以 SHA-256 命名的只读候选路径，并生成两小时有效的哈希锁定清单：
+通过后，工具把镜像复制到以 SHA-256 命名的只读候选路径，并生成两小时有效的哈希锁定清单（`version: 4`，
+`review.profile: "standard-ble-runtime"`，严格键集合）：
 
 ```text
 firmware/vibecoding-stopwatch/build/reviewed/
@@ -45,6 +48,9 @@ node bridge/src/firmware/flash-reviewed-firmware.ts
 ```
 
 无参数调用只读取清单并输出应用偏移和 SHA-256，不读取备份、不打开串口、不复位设备、不写入 Flash。审查清单只描述镜像，不绑定任何设备；目标设备在执行时绑定（见下）。
+
+刷写器只接受 v4 + `standard-ble-runtime` 清单。旧的 v2（原 BLE 实验候选）和 v3（原无 BLE 稳定候选）清单会被拒绝，
+提示重新运行 `firmware:review`；旧参数 `--experimental-ble-hil` 也会报错并指向这套流程。
 
 ### 3. 显式真机刷新
 
@@ -80,29 +86,66 @@ node bridge/src/firmware/flash-reviewed-firmware.ts \
 
 门禁失败后保持 USB 连接并停止继续刷新，先保存 `build/reviewed/boot-stability.log`、定位问题和审查恢复镜像。不得用重复刷新代替诊断。
 
-## BLE 实验候选
+## BLE Runtime 门
 
-稳定固件候选禁止链接可达的 BLE Runtime 启动路径。离线审查会在单独的 `build-ble-probe/` 中用链接器保留现有 BLE `start()` 依赖闭包，然后比较稳定 ELF 与探针 ELF 的 IDF DIRAM 报告。稳定 ELF 必须无 `start()`，探针 ELF 必须有。
+BLE 是标准功能，只有一套审查与刷写流程。可刷候选必须同时满足：构建目录 `CMakeCache.txt` 记录
+`VIBECODING_BLE_RUNTIME:BOOL=ON`，且 ELF 含 `WatchBridgeBleTransport::start()`、`requestStop()`、`exchange(`、
+`WatchBridgeReceiver::advanceTransportLifecycle()`、`WifiManager::Deinitialize()`；否则拒绝（`ble-runtime-not-configured`
+/ `ble-runtime-not-linked`）。CMake 选项换成新名字 `VIBECODING_BLE_RUNTIME`，是为了让旧构建目录缓存里残留的旧选项
+不会悄悄编出无 BLE 镜像；标准构建还会显式传 `-D VIBECODING_BLE_RUNTIME=ON`。
 
-探针剩余静态 DIRAM 至少覆盖：已观察到的 controller 连续块 `0x9800`、8 KiB 连续安全量和 64 KiB 启动后余量。探针通过后，独立命令 `node bridge/src/firmware/review-ble-hil-firmware.ts` 才会生成两小时有效的 `experimental-ble-hil` 内容寻址候选。它重新执行全量测试、11 个 Host fixture、稳定/实验双构建、managed-component 完整性、工程身份/偏移、源码新鲜度、Voice/BLE 符号、单麦克风 owner 和内存门。
+### 静态内存（离线）
 
-稳定固件只读记录三个检查点：`hal_ready`、`receiver_started`、`native_apps_ready`。每条记录都包含内部 8-bit heap 总空闲、最大连续块、原生 App/Wi-Fi 启动事实和纯策略 gate 结果。日志验收要求恰好三条、顺序与事实位一致，并重新计算 gate；缺失、重复、乱序或自称 `ready` 但数值不符都会失败。该遥测不调用 BLE，也不改变现有 Wi-Fi 生命周期。
+`--scope full` 另编一次无 BLE 开发者基线（Windows 默认 `%LOCALAPPDATA%\VibeCoding\build\stopwatch-no-ble-baseline`，
+可用 `VIBECODING_NO_BLE_BASELINE_BUILD_DIR` 改写；macOS 为 `firmware/vibecoding-stopwatch/build-no-ble-baseline/`），
+断言基线 ELF **没有** BLE `start()`，并用两份 IDF DIRAM 报告算出 BLE 的静态 DIRAM 开销（清单字段
+`bleStaticDiramDeltaBytes`）。`--scope feature` / `change` 沿用已有基线；没有基线时报错，先跑一次 `--scope full`。
+基线只用于测量，从不产出可刷清单。
 
-企业隔离网络下采用互斥本地传输生命周期：Watch 到 Bridge 可用 Wi-Fi 时维持当前路径；连续 30 秒不可达时实验 Runtime 才释放 Wi-Fi 并尝试 BLE，BLE 60 秒无 Central 则恢复 Wi-Fi。该实现只存在于实验候选，当前稳定候选仍不得执行这些动作。
+标准镜像剩余静态 DIRAM 至少要覆盖：controller 连续块 `0x5800`、8 KiB 连续安全量和 64 KiB 启动后余量
+（合计 96 256 字节，清单字段 `bleRequiredDiramFreeBytes`）。这三个常量与固件运行时内存门
+`watch_bridge_ble_gate.h` 一致，`bridge/test/ble-memory-budget.test.ts` 解析该头文件做断言，任何一边改动都会让测试失败。
+`0x5800` 来自作者设备实测（BLE Runtime 用该值日常运行约一个月），不是通用保证。
 
-BLE 的连续内部 RAM、原生 App 就绪顺序、Wi-Fi 互斥、自动滞回/冷却、stop 失败和 32 位时钟回绕均由 fail-closed Host fixture 测试。不得通过调换启动顺序反复刷机试错。
+### 运行时内存（只能看真机日志）
 
-实验候选默认也只能 dry-run：
+运行时碎片——BLE 启动那一刻的最大连续内部空闲块——无法从链接产物预测，只能靠真机日志。固件在切换时打印
+`BLE runtime gate: <结果> largest=X required=Y free=… required=…`，启动后打印 `BLE start ok: largest …->… consumed=…`。
 
-```bash
-node bridge/src/firmware/flash-ble-hil-firmware.ts
-```
+**发版检查**：用候选镜像在真机上切到 BLE 一次，抓到 `BLE runtime gate: ready largest=X required=Y`；
+`X − Y < 8 KiB` 时不发版。内存门拒绝或启动失败时手表回到 Wi-Fi 并冷却 5 分钟（BLE ONLY 也一样）。
 
-执行时除稳定门的端口、MAC、整片备份和完整 SHA 外，还必须显式提供 `--experimental-ble-hil`。该参数不能使实验候选进入稳定清单；晋级只能依据完整 HIL 记录另行审查。
+启动日志另有三个只读检查点：`hal_ready`、`receiver_started`、`native_apps_ready`。每条记录都包含内部 8-bit heap
+总空闲、最大连续块、原生 App/Wi-Fi 启动事实和纯策略 gate 结果。日志验收（`reviewBootLog`）要求恰好三条、顺序与
+事实位一致，并用与固件相同的阈值重新计算 gate；缺失、重复、乱序或自称 `ready` 但数值不符都会失败。
+
+### 应用分区余量
+
+512 KiB 应用分区余量地板不变。带 BLE 的标准镜像比无 BLE 基线大约 144 KiB（2026-12-30 实测 147 584 字节），
+加图片、字体等素材前先算余量：目前可用于新增素材的额度约 115 KiB（同日 `RESERVE` 642 480 − 524 288 = 118 192 字节；
+以每次 `firmware:review` 输出的 `RESERVE` 减 524 288 为准）。
+
+### 传输生命周期
+
+连接偏好、AUTO 不自动回 Wi-Fi、冷却与 stop 超时见 [BLE 本地回退传输生命周期](../architecture/ble-transport-lifecycle.md)。
+BLE 的连续内部 RAM 门、原生 App 就绪顺序、Wi-Fi 互斥、自动滞回/冷却、stop 失败和 32 位时钟回绕均由 fail-closed
+Host fixture 测试。不得通过调换启动顺序反复刷机试错。
+
+### 从旧流程迁移
+
+- `firmware:review-ble-hil`、`firmware:flash-ble-hil`、`--experimental-ble-hil` 与 `ble-hil-safety` 已删除，并入
+  `firmware:review` / `firmware:flash`。
+- 环境变量 `VIBECODING_BLE_PROBE_BUILD_DIR` 不再使用，改为 `VIBECODING_NO_BLE_BASELINE_BUILD_DIR`。旧探针构建目录
+  （Windows `%LOCALAPPDATA%\VibeCoding\build\stopwatch-ble-probe`、macOS `firmware/vibecoding-stopwatch/build-ble-probe/`）
+  及其中的 `reviewed-hil/` 已不再使用，可以删除。
+- 手表侧：同一分区表，只写 `0x20000`，NVS 与配对不变。原稳定固件（无 BLE）用户升级后默认 WI-FI ONLY；原实验固件
+  用户已保存过的连接偏好保留；从未改过设置（依赖旧默认 AUTO）的实验固件用户升级后会变成 WI-FI ONLY，需要在
+  Settings → CONNECTION 手动选一次 AUTO 或 BLE ONLY。
+- 回滚：新刷写器不接受旧候选。回滚用整片备份（`esptool write_flash 0x0 <备份 bin>`），或检出旧提交、用旧工具重新审查和刷写。
 
 ### 全 Flash 备份证明
 
-在任何稳定或实验 BLE HIL 写入前，先对目标手表执行只读的 16 MiB 全 Flash 备份：
+在任何写入前，先对目标手表执行只读的 16 MiB 全 Flash 备份：
 
 ```bash
 node bridge/src/firmware/backup-flash.ts --port COM11 [--backup-dir <绝对路径>]
@@ -119,8 +162,8 @@ node bridge/src/firmware/backup-flash.ts --port COM11 [--backup-dir <绝对路�
 在打开串口前，工具先创建不含敏感数据的 ACL 探针，并用现有的私有文件验证器检查当前用户专用的 Windows ACL（或 Unix owner/mode）。任何 ACL 检查失败都会在访问设备前中止。读取完成后，二进制和随后写入的 manifest 都会再次通过该验证；工具不会在未验证私有性的情况下输出 manifest 路径。执行写入时使用默认目录中最新的备份，或用 `--backup-manifest` 指定一份不超过 24 小时的绝对清单路径：
 
 ```bash
-node bridge/src/firmware/flash-ble-hil-firmware.ts \
-  --execute --experimental-ble-hil --port COM11 \
+node bridge/src/firmware/flash-reviewed-firmware.ts \
+  --execute --port COM11 \
   --expected-mac <备份输出的 TARGET> --confirm-sha256 <完整的 64 位 SHA-256> \
   [--backup-manifest <绝对路径\\flash-backup-manifest.json>]
 ```

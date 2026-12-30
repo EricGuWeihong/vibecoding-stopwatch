@@ -72,7 +72,8 @@ export async function runFlashReviewed(argv: readonly string[], dependencies: Fl
       write("TARGET bound at execution: --expected-mac must match the full Flash backup and the connected chip\n");
       write(`OFFSET 0x${manifest.appOffset.toString(16)}\nSHA256 ${manifest.binarySha256}\n`);
       write(`TEST_SCOPE ${manifest.review.testScope} BASE ${manifest.review.testBase ?? "-"}\n`);
-      write(`BLE_STATIC_ONLY DELTA ${manifest.review.bleStaticDiramDeltaBytes} PROBE_FREE ${manifest.review.bleProbeDiramFreeBytes} REQUIRED ${manifest.review.bleRequiredDiramFreeBytes}\n`);
+      write(`PROFILE ${manifest.review.profile}\n`);
+      write(`BLE_STATIC_ONLY DELTA ${manifest.review.bleStaticDiramDeltaBytes} DIRAM_FREE ${manifest.review.bleRuntimeDiramFreeBytes} REQUIRED ${manifest.review.bleRequiredDiramFreeBytes}\n`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       write(`DRY_RUN: no valid reviewed candidate (${message}); run firmware:review first\n`);

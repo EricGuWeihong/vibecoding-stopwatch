@@ -1,19 +1,19 @@
 # 固件审查门禁的三档范围
 
-`review-ble-hil-firmware.ts`（BLE 实验版）和 `review-firmware.ts`（稳定版）都接受
-`--scope full|feature|change` 与 `--base <git ref>`。不带参数等于 `--scope full`，行为与以前一致。
+唯一的审查入口 `review-firmware.ts`（`pnpm firmware:review`）接受 `--scope full|feature|change` 与
+`--base <git ref>`。不带参数等于 `--scope full`。
 
 ## 三档做什么
 
 | 档 | Node 测试 | 固件 host fixtures | 构建 |
 |---|---|---|---|
-| `change` | 只跑受改动影响的 | 只跑受改动影响的 | 只构建要刷的镜像 |
-| `feature` | 受影响的 + 核心回归集 | 受影响的 + 核心 fixtures | 只构建要刷的镜像 |
-| `full` | 全部 | 全部 | 稳定版 + BLE 探针两个都构建 |
+| `change` | 只跑受改动影响的 | 只跑受改动影响的 | 只构建标准镜像 |
+| `feature` | 受影响的 + 核心回归集 | 受影响的 + 核心 fixtures | 只构建标准镜像 |
+| `full` | 全部 | 全部 | 标准镜像 + 无 BLE 开发者基线 |
 
-三档都会做：managed components 校验和、要刷的那个镜像的构建、内存预算、符号、音频单入口、大小、stale 检查。
-HIL 门禁"要刷的镜像"是 BLE 探针构建；稳定门禁是稳定构建。`change`/`feature` 的 BLE 内存对比沿用上一次构建出的
-另一个变体，所以该变体的构建目录必须已经存在（跑过一次 `full` 即可）。
+三档都会做：managed components 校验和、标准镜像（带 BLE Runtime）的构建、内存预算、符号、音频单入口、大小、stale 检查。
+`change`/`feature` 的 BLE 静态内存对比沿用上一次 `full` 构建出的无 BLE 基线，所以基线构建目录必须已经存在；
+不存在时门禁报错并提示先跑一次 `--scope full`。
 
 改动集合 = `git diff --name-only <base>...HEAD` + 未提交改动（`git diff HEAD`）+ 未跟踪文件。
 
@@ -51,16 +51,17 @@ manifest 记录 `testScope`、`testBase`（完整 SHA，`full` 为 `null`）、`
 ## 示例
 
 ```powershell
-# BLE 实验版，只验证最近一次提交以来的单点修复
-# （可选）每个 worktree 用独立的 BLE 构建目录，避免共用 CMake 缓存
-$env:VIBECODING_BLE_PROBE_BUILD_DIR = 'C:\vibecoding-ble-probe'
-node bridge/src/firmware/review-ble-hil-firmware.ts --scope change --base HEAD~1
+# （可选）每个 worktree 用独立的无 BLE 基线构建目录，避免共用 CMake 缓存
+$env:VIBECODING_NO_BLE_BASELINE_BUILD_DIR = 'C:\vibecoding-no-ble-baseline'
+
+# 只验证最近一次提交以来的单点修复
+node bridge/src/firmware/review-firmware.ts --scope change --base HEAD~1
 
 # 新功能分支，以 main 为基准
-node bridge/src/firmware/review-ble-hil-firmware.ts --scope feature --base main
+node bridge/src/firmware/review-firmware.ts --scope feature --base main
 
-# 完整回归（等同于不带参数）
-node bridge/src/firmware/review-ble-hil-firmware.ts --scope full
+# 完整回归（等同于不带参数；另编无 BLE 基线）
+node bridge/src/firmware/review-firmware.ts --scope full
 
 # 只跑指定的 host fixtures
 node bridge/src/firmware/run-host-fixtures.ts --only state-test,canonical-test

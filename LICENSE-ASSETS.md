@@ -20,6 +20,7 @@
 | `firmware/vibecoding-stopwatch/main/assets/images/pet_claude_buddy.c` | Claude 宠物：像素猫头鹰，100×140 GIF 动画，由 `claude-buddy.png` 生成 |
 | `simulator/src/assets/claude-buddy.png` | 像素猫头鹰原图 |
 | `simulator/src/assets/codex-pet.png` | 模拟器早期使用的蓝白像素猫 |
+| `simulator/src/assets/pets/codex-redpanda.gif`、`claude-buddy.gif` | 从上面两个固件 C 数组原样提取的 GIF，供模拟器显示 |
 
 生成这些资源的转换脚本（`firmware/vibecoding-stopwatch/tools/convert_claude_buddy_pet.py`、
 `convert_codex_pet.py`）是代码，按 MIT 许可；脚本的**输出**仍属于上表素材。
@@ -38,6 +39,7 @@
 |---|---|
 | `firmware/vibecoding-stopwatch/main/assets/images/pet_dsh_whale.c` | 待机挥手动画 |
 | `firmware/vibecoding-stopwatch/main/assets/images/pet_dsh_whale_tap.c` | 点按反应动画（开心跳 + 爱心） |
+| `simulator/src/assets/pets/dsh-whale.gif` | 从 `pet_dsh_whale.c` 原样提取的 GIF，供模拟器显示 |
 
 两个文件由 `firmware/vibecoding-stopwatch/tools/convert_dsh_whale_pet.py` 从 dsh-pet 的 `assets/webm/` 片段
 转换并调色得到。脚本本身是 MIT 代码；它的输出继承 CC BY-NC-SA 4.0。
@@ -48,6 +50,7 @@
 
 - `docs/ui/mockups/`：UI 设计稿（借助 AI 图像生成工具制作，已去除生成元数据）；
 - `docs/ui/audit/`、`docs/ui/qa/`：模拟器与设计稿的截图、对比图；
+- `docs/images/readme/`：README 用的模拟器截图（示例数据）；
 - `firmware/vibecoding-stopwatch/main/assets/images/icon_vibe_coding.c`：VibeCoding 应用图标。
 
 截图和设计稿中如果出现上面第 1、2 节的角色形象，这些形象本身仍受第 1、2 节的许可证约束。

@@ -1,8 +1,15 @@
-export const BLE_CONTROLLER_OBSERVED_CONTIGUOUS_BYTES = 0x9800;
+// The same three constants as the firmware's runtime gate
+// (main/apps/app_vibe_coding/watch_bridge_ble_gate.h); ble-memory-budget.test.ts
+// parses that header and fails if they drift apart. The contiguous figure comes
+// from the author's device; see the header for the release check it implies.
+export const BLE_CONTROLLER_OBSERVED_CONTIGUOUS_BYTES = 0x5800;
 export const BLE_CONTROLLER_CONTIGUOUS_SAFETY_BYTES = 8 * 1024;
 export const BLE_RUNTIME_MINIMUM_FREE_INTERNAL_BYTES = 64 * 1024;
-export const BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES = BLE_CONTROLLER_OBSERVED_CONTIGUOUS_BYTES +
-  BLE_CONTROLLER_CONTIGUOUS_SAFETY_BYTES + BLE_RUNTIME_MINIMUM_FREE_INTERNAL_BYTES;
+/** The largest free internal block the runtime gate requires before start(). */
+export const BLE_RUNTIME_REQUIRED_LARGEST_BLOCK_BYTES = BLE_CONTROLLER_OBSERVED_CONTIGUOUS_BYTES +
+  BLE_CONTROLLER_CONTIGUOUS_SAFETY_BYTES;
+export const BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES = BLE_RUNTIME_REQUIRED_LARGEST_BLOCK_BYTES +
+  BLE_RUNTIME_MINIMUM_FREE_INTERNAL_BYTES;
 
 export interface IdfSizeMemoryRegion {
   readonly name: string;
@@ -11,18 +18,22 @@ export interface IdfSizeMemoryRegion {
   readonly free: number;
 }
 
+/**
+ * Static facts of the two builds: the standard firmware (BLE runtime linked)
+ * and the no-BLE developer baseline it is compared against.
+ */
 export interface BleMemoryBudgetFacts {
-  readonly stableDiram: IdfSizeMemoryRegion;
-  readonly probeDiram: IdfSizeMemoryRegion;
-  readonly stableBleStartLinked: boolean;
-  readonly probeBleStartLinked: boolean;
+  readonly baselineDiram: IdfSizeMemoryRegion;
+  readonly standardDiram: IdfSizeMemoryRegion;
+  readonly baselineBleStartLinked: boolean;
+  readonly standardBleStartLinked: boolean;
 }
 
 export interface BleMemoryBudgetReview {
   readonly passed: boolean;
-  readonly requiredProbeFreeBytes: number;
+  readonly requiredStandardFreeBytes: number;
   readonly staticDiramDeltaBytes: number;
-  readonly staticDiramFreeAfterProbeBytes: number;
+  readonly standardDiramFreeBytes: number;
   readonly violations: readonly string[];
 }
 
@@ -51,21 +62,26 @@ export function parseIdfSizeDiram(value: unknown): IdfSizeMemoryRegion {
   return parsed;
 }
 
+/**
+ * Static checks only. Runtime fragmentation - the largest free block at the
+ * moment BLE starts - cannot be predicted from a link map; it is only visible in
+ * the watch's own "BLE runtime gate" log.
+ */
 export function reviewBleMemoryBudget(facts: BleMemoryBudgetFacts): BleMemoryBudgetReview {
   const violations: string[] = [];
-  if (facts.stableBleStartLinked) violations.push("stable firmware links the BLE start path");
-  if (!facts.probeBleStartLinked) violations.push("offline probe did not retain the BLE start path");
-  if (facts.stableDiram.total !== facts.probeDiram.total) violations.push("stable and probe DIRAM totals differ");
-  const staticDiramDeltaBytes = facts.probeDiram.used - facts.stableDiram.used;
-  if (staticDiramDeltaBytes < 0) violations.push("BLE probe unexpectedly reduces static DIRAM use");
-  if (facts.probeDiram.free < BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES) {
-    violations.push(`probe DIRAM free ${facts.probeDiram.free} is below required ${BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES}`);
+  if (facts.baselineBleStartLinked) violations.push("no-BLE baseline links the BLE start path");
+  if (!facts.standardBleStartLinked) violations.push("standard firmware does not link the BLE start path");
+  if (facts.baselineDiram.total !== facts.standardDiram.total) violations.push("baseline and standard DIRAM totals differ");
+  const staticDiramDeltaBytes = facts.standardDiram.used - facts.baselineDiram.used;
+  if (staticDiramDeltaBytes < 0) violations.push("BLE runtime unexpectedly reduces static DIRAM use");
+  if (facts.standardDiram.free < BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES) {
+    violations.push(`standard DIRAM free ${facts.standardDiram.free} is below required ${BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES}`);
   }
   return {
     passed: violations.length === 0,
-    requiredProbeFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES,
+    requiredStandardFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES,
     staticDiramDeltaBytes,
-    staticDiramFreeAfterProbeBytes: facts.probeDiram.free,
+    standardDiramFreeBytes: facts.standardDiram.free,
     violations,
   };
 }

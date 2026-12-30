@@ -96,11 +96,43 @@ or when the spool exceeds 64 MiB.
 log with `--log-file`, rotated at 5 MiB × 3. Re-run `--install` after upgrading
 from an older version to switch to the rotating log.
 
-### BLE (experimental)
+### BLE
+
+The Watch ships in **WI-FI ONLY**. BLE is for networks where the Watch cannot
+reach the computer over Wi-Fi (for example a network that isolates clients). To
+use it, build and register the native helper on the computer, start the Bridge,
+then pick **BLE ONLY** or **AUTO** under VibeCoding → Settings → CONNECTION on
+the Watch. The Watch still needs one Wi-Fi network entered at pairing, even if
+it will only use BLE.
+
+Windows 11 (current user, .NET 8 SDK; see [native/windows](native/windows/README.md)):
+
+```powershell
+dotnet publish .\bridge\native\windows\VibeCodingBleHelper\VibeCodingBleHelper.csproj -c Release -r win-x64 --self-contained true
+pnpm bridge:ble-helper-config -- --helper <absolute path to the published VibeCodingBleHelper.exe>
+```
+
+macOS (Xcode command line tools):
 
 ```bash
-pnpm bridge:ble-helper-config -- --helper <absolute path to VibeCodingBleHelper>
+./bridge/native/macos/build-helper.sh
+pnpm bridge:ble-helper-config          # defaults to the helper that script built
 ```
+
+Restart the Bridge afterwards; `pnpm bridge:doctor` shows the helper as
+configured, or `not configured (Wi-Fi only)` without one.
+
+- **AUTO** switches to BLE after Wi-Fi/Bridge has been unreachable for 30
+  seconds and then stays on BLE; it does not return to Wi-Fi by itself. Switch
+  back in Settings, or restart the Watch.
+- If the Watch cannot start BLE (its memory gate refuses, or the controller
+  fails), it stays on Wi-Fi for five minutes before trying again, in BLE ONLY
+  too; Settings shows `BLE COOLDOWN` meanwhile.
+- One Watch per computer: the helper scans only for the name of the first
+  enabled controller Watch in the device registry.
+- Validation scope: Windows 11 has had about a month of daily use by the author
+  (one Watch, one computer); the macOS helper has only had early, short
+  verification and no long-term use. See [SECURITY.md](../SECURITY.md#ble-传输).
 
 The helper path and its SHA-256 are stored in the current-user config. If you
 override it with `VIBECODING_BLE_HELPER`, `VIBECODING_BLE_HELPER_SHA256` is

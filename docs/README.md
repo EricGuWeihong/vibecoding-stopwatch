@@ -46,7 +46,7 @@
 |------|------|------|
 | [固件开发与真机刷新安全门](development/firmware-safety-gates.md) | 哈希锁定候选、默认 dry-run、设备身份、单分区刷新与启动日志门禁 | 已实现 |
 | [VibeCoding 全功能验收矩阵](development/full-function-acceptance-matrix.md) | 每项设计功能的实现证据、自动化门与不可替代的真机/Windows HIL | 离线收口中 |
-| [2026-08-15 真机与 Windows HIL Runbook](development/2026-08-15-hil-runbook.md) | 实验候选、停止条件、Voice/BLE/双 Provider/Windows/功耗有序验收 | 待执行 |
+| [2026-08-15 真机与 Windows HIL Runbook](development/2026-08-15-hil-runbook.md) | 旧 BLE 实验候选流程的真机验收步骤 | 已被取代 |
 
 ## 6. 实现入口
 

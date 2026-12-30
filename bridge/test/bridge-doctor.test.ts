@@ -178,6 +178,27 @@ test("Bridge doctor reports a lost GATT link after a recent successful exchange"
   assert.equal(report.linkConnected, false);
 });
 
+test("Bridge doctor reports an unconfigured BLE helper as Wi-Fi only, not as a failure", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "vibecoding-doctor-wifi-only-"));
+  const healthPath = join(directory, "bridge-health.json");
+  await writeFile(healthPath, JSON.stringify({
+    version: 1,
+    updatedAt: "2026-09-15T08:00:09.000Z",
+    bridge: { process: "running", listener: "listening" },
+    ble: { gatt: "disabled" },
+    authentication: { result: "none", observedAt: null },
+    snapshot: { lastPublishedAt: "2026-09-15T08:00:07.000Z" },
+  }));
+  const report = await runBridgeDoctor({
+    configDirectory: directory, healthPath, targetPlatform: "win32", nodeVersion: "24.7.0",
+    findUsbPorts: async () => [], now: () => new Date("2026-09-15T08:00:10.000Z"),
+  });
+  assert.deepEqual(report.ble, { status: "missing", detail: "not configured (Wi-Fi only)" });
+  assert.deepEqual(report.bleGatt, { status: "missing", detail: "not configured (Wi-Fi only)" });
+  assert.equal(report.process.status, "ready");
+  assert.equal(report.listener.status, "ready");
+});
+
 test("Bridge doctor distinguishes invalid core config from optional missing capabilities", async () => {
   const directory = await mkdtemp(join(tmpdir(), "vibecoding-doctor-bad-"));
   await writeFile(join(directory, "runtime.json"), "{}", { mode: 0o600 });

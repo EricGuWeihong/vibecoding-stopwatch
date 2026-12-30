@@ -12,7 +12,7 @@ Simulator）、版本或提交、复现步骤、影响评估，以及你是否�
 
 ## 支持范围
 
-只维护默认分支的最新代码。实验特性（见下文 BLE）按「尽力而为」处理。
+只维护默认分支的最新代码。
 
 ## 威胁模型要点
 
@@ -64,13 +64,32 @@ Bridge TLS 私钥、Claude hook token 以仅当前用户可读的文件（Window
 文件副本外流（备份、同步盘、磁盘镜像），不防同一用户的进程。BLE helper 的 SHA-256 校验只防误替换或损坏，
 不防同权限进程在校验与启动之间替换文件。
 
-### BLE 是实验特性
+### BLE 传输
 
-稳定固件不链接 BLE Runtime。完整 BLE 传输只存在于单独审查、单独刷写的 `experimental-ble-hil`
-固件候选中，尚未完成长期稳定性验收，不应视为与 Wi-Fi/TLS 路径同等成熟。每次 BLE 连接先做双向认证的
-X25519 握手，按连接、按方向派生记录层密钥；广播名由配对密钥派生，不含硬件地址。射程内的设备仍可占用
-唯一的 BLE 连接槽造成拒绝服务（15 秒未完成握手即断开）。协议细节见
-[docs/security/protocol-security.md](docs/security/protocol-security.md)。
+默认固件包含 BLE 传输，但手表出厂默认 **WI-FI ONLY**，只有在手表 Settings → CONNECTION 选 BLE ONLY
+或 AUTO 时才会启动 BLE。
+
+**验证范围**：Windows 11 上经作者约一个月日常使用（单表单机，企业隔离网络）；macOS helper 仅做过早期
+短时验证，未经长期验证；BLE 关闭路径、功耗、多主机切换未做系统性验证。
+
+**安全设计**：每次 BLE 连接先在 GATT 之上做应用层双向认证（X25519 临时密钥，以配对密钥认证），按连接、
+按方向派生 AES-256-GCM 记录层密钥；未完成握手前不收发任何业务数据。
+
+**已知风险与限制**：
+
+- 链路层仍接受 Just Works 配对（无 MITM 保护），但链路层配对不授予任何权限：安全不依赖链路加密，
+  所有业务数据都要通过上述应用层认证。
+- 单连接槽：射程内的设备可以占用唯一的 BLE 连接槽造成拒绝服务（15 秒未完成握手即断开，之后可再次占用）。
+- 可追踪性：广播包含固定的服务 UUID；扫描响应名 `VibeCoding-XXXXXX` 由配对密钥派生、不含硬件地址，
+  但在重新配对之前保持不变，是一个稳定假名；蓝牙地址每次开机随机生成，但开机期间不轮换。
+- Bridge 侧按名字找手表：附近同名的设备可能先被 helper 连上并占住它（认证会失败，但在它断开前真手表连不上）。
+- BLE helper 的 SHA-256 校验只防误替换或损坏，不防同权限进程替换。
+- 手表丢失后请按上文撤销配对。BLE 握手用的配对密钥是 Bridge 启动时读入的；撤销后 Bridge 仍会拒绝该手表的
+  业务交换，但建议再重启一次 Bridge，让 BLE 握手也不再接受旧密钥。
+- 本项目没有第三方安全审计。
+
+协议细节见 [docs/security/protocol-security.md](docs/security/protocol-security.md)，切换行为见
+[BLE 本地回退传输生命周期](docs/architecture/ble-transport-lifecycle.md)。
 
 ### 语音数据流向
 
@@ -95,7 +114,7 @@ Bridge 只在本地暂存上传中的音频（spool）：单次录音上限 10 �
 ### 其他
 
 - 刷写工具默认 dry-run；执行时要求显式的 `--expected-mac` 与 24 小时内的整片备份清单中的 MAC、以及芯片实际 MAC
-  三者一致，并比对审查清单中的 SHA-256，只写应用分区。`firmware:backup` 默认写到当前用户的私有数据目录，
+  三者一致，并比对审查清单（审查后 2 小时内有效）中的 SHA-256，只写应用分区。`firmware:backup` 默认写到当前用户的私有数据目录，
   备份含明文 NVS（配对密钥、Wi-Fi 密码），请不要分享；仓库不附带任何设备的备份。
 - 两个依赖未公开接口的集成（Codex Desktop 本地管道、Claude OAuth 用量端点）默认关闭，见
   [bridge/README.md](bridge/README.md)。

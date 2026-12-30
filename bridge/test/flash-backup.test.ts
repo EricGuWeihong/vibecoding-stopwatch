@@ -13,7 +13,6 @@ import {
   validateBackupForTarget,
   validateFlashBackupManifest,
 } from "../src/firmware/flash-backup.ts";
-import { runFlashBleHil } from "../src/firmware/flash-ble-hil-firmware.ts";
 import { runFlashReviewed } from "../src/firmware/flash-reviewed-firmware.ts";
 
 // Locally administered example identities; no real device MAC belongs in tests.
@@ -55,8 +54,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const FULL_BACKUP = Buffer.alloc(0x1000000);
 const REVIEWED_PATH = "C:\\private\\candidate-" + "b".repeat(64) + ".bin";
 const BACKUP_PATH = "C:\\private\\watch-full-16mb.bin";
-const HIL_MANIFEST_PATH = "C:\\private\\firmware-manifest.json";
-const STABLE_MANIFEST_PATH = "C:\\private\\stable-firmware-manifest.json";
+const MANIFEST_PATH = "C:\\private\\firmware-manifest.json";
 const BACKUP_MANIFEST_PATH = "C:\\private\\flash-backup-manifest.json";
 const BACKUP_ROOT = "C:\\Users\\example\\AppData\\Local\\VibeCoding\\flash-backups";
 
@@ -102,43 +100,38 @@ test("latest backup discovery picks the newest timestamped backup directory only
   }), /firmware:backup/u);
 });
 
-function reviewedManifest() {
+function standardManifest(scope: { readonly testScope: "full" | "feature"; readonly testBase: string | null } =
+  { testScope: "full", testBase: null }) {
   const created = new Date();
-  const binary = Buffer.from("candidate");
-  const binarySha256 = createHash("sha256").update(binary).digest("hex");
-  return {
-    manifest: JSON.stringify({
-      version: 2, status: "passed", profile: "experimental-ble-hil",
-      createdAt: created.toISOString(), expiresAt: new Date(created.getTime() + 60 * 60 * 1000).toISOString(),
-      appOffset: 0x20000, appPartitionBytes: 0x4f0000,
-      binaryPath: `C:\\private\\candidate-${binarySha256}.bin`, binaryBytes: binary.byteLength, binarySha256,
-      automatedTests: 1, hostFixtures: 1, reserveBytes: 0x4f0000 - binary.byteLength,
-      testScope: "feature", testBase: "e".repeat(40), selectedTestFiles: 1, selectedFixtures: 1,
-    }),
-    binary,
-  };
-}
-
-function stableManifest() {
-  const created = new Date();
-  const binary = Buffer.from("stable candidate");
+  const binary = Buffer.from("standard candidate");
   const binarySha256 = createHash("sha256").update(binary).digest("hex");
   const reserveBytes = 0x4f0000 - binary.byteLength;
   return {
     manifest: JSON.stringify({
-      version: 3, status: "passed", createdAt: created.toISOString(),
+      version: 4, status: "passed", createdAt: created.toISOString(),
       expiresAt: new Date(created.getTime() + 60 * 60 * 1000).toISOString(),
       appOffset: 0x20000, appPartitionBytes: 0x4f0000,
       binaryPath: `C:\\private\\candidate-${binarySha256}.bin`, binaryBytes: binary.byteLength, binarySha256,
-      review: { profile: "stable-no-ble-runtime", automatedTests: 1, hostFixtures: 1, reserveBytes,
-        bleStaticDiramDeltaBytes: 0, bleProbeDiramFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES,
+      review: { profile: "standard-ble-runtime", automatedTests: 1, hostFixtures: 1, reserveBytes,
+        bleStaticDiramDeltaBytes: 0, bleRuntimeDiramFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES,
         bleRequiredDiramFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES,
-        testScope: "full", testBase: null, selectedTestFiles: 1, selectedFixtures: 1 },
+        ...scope, selectedTestFiles: 1, selectedFixtures: 1 },
     }),
     binary,
     binarySha256,
   };
 }
+
+/** The candidate the former BLE-less review wrote; this flasher must refuse it. */
+function legacyVersion3Manifest() {
+  const current = standardManifest();
+  const parsed = JSON.parse(current.manifest);
+  const { bleRuntimeDiramFreeBytes, ...review } = parsed.review;
+  return { ...current, manifest: JSON.stringify({ ...parsed, version: 3,
+    review: { ...review, profile: "stable-no-ble-runtime", bleProbeDiramFreeBytes: bleRuntimeDiramFreeBytes } }) };
+}
+
+const reviewedManifest = () => standardManifest({ testScope: "feature", testBase: "e".repeat(40) });
 
 function backupManifest(sha256: string, targetMac = EXAMPLE_MAC) {
   return JSON.stringify({
@@ -153,7 +146,7 @@ function flashDependencies(files: ReadonlyMap<string, string | Buffer>, chipMac?
   const output: string[] = [];
   return {
     dependencies: {
-      manifestPath: HIL_MANIFEST_PATH,
+      manifestPath: MANIFEST_PATH,
       backupRoot: BACKUP_ROOT,
       listDirectory: async () => directoryEntries([]),
       readFile: async (path: string, encoding?: string) => {
@@ -178,75 +171,75 @@ function flashDependencies(files: ReadonlyMap<string, string | Buffer>, chipMac?
 
 function executeArguments(confirmSha256 = "b".repeat(64)) {
   return [
-    "--execute", "--experimental-ble-hil", "--port", "COM11", "--expected-mac", EXAMPLE_MAC,
+    "--execute", "--port", "COM11", "--expected-mac", EXAMPLE_MAC,
     "--confirm-sha256", confirmSha256, "--backup-manifest", BACKUP_MANIFEST_PATH,
   ];
 }
 
-test("BLE HIL dry-run never invokes esptool or reads a backup manifest", async () => {
+test("flash dry-run never invokes esptool or reads a backup manifest", async () => {
   const reviewed = reviewedManifest();
   const { dependencies, commands, reads, output } = flashDependencies(new Map([
-    [HIL_MANIFEST_PATH, reviewed.manifest],
+    [MANIFEST_PATH, reviewed.manifest],
     [JSON.parse(reviewed.manifest).binaryPath, reviewed.binary],
   ]));
-  await runFlashBleHil([], dependencies);
+  await runFlashReviewed([], dependencies);
   assert.deepEqual(commands, []);
-  assert.deepEqual(reads, [HIL_MANIFEST_PATH, JSON.parse(reviewed.manifest).binaryPath]);
+  assert.deepEqual(reads, [MANIFEST_PATH, JSON.parse(reviewed.manifest).binaryPath]);
   assert.match(output.join(""), new RegExp(`^TEST_SCOPE feature BASE ${"e".repeat(40)}$`, "mu"));
 });
 
-test("BLE HIL execute without any full Flash backup fails before serial access", async () => {
+test("flash execute without any full Flash backup fails before serial access", async () => {
   const reviewed = reviewedManifest();
   const { dependencies, commands, reads } = flashDependencies(new Map([
-    [HIL_MANIFEST_PATH, reviewed.manifest],
+    [MANIFEST_PATH, reviewed.manifest],
     [JSON.parse(reviewed.manifest).binaryPath, reviewed.binary],
   ]));
-  await assert.rejects(runFlashBleHil(executeArguments(JSON.parse(reviewed.manifest).binarySha256).slice(0, -2), dependencies), /firmware:backup/u);
-  assert.deepEqual(reads, [HIL_MANIFEST_PATH, JSON.parse(reviewed.manifest).binaryPath]);
+  await assert.rejects(runFlashReviewed(executeArguments(JSON.parse(reviewed.manifest).binarySha256).slice(0, -2), dependencies), /firmware:backup/u);
+  assert.deepEqual(reads, [MANIFEST_PATH, JSON.parse(reviewed.manifest).binaryPath]);
   assert.deepEqual(commands, []);
 });
 
-test("BLE HIL execute rejects a relative --backup-manifest before any file access", async () => {
+test("flash execute rejects a relative --backup-manifest before any file access", async () => {
   const { dependencies, commands, reads } = flashDependencies(new Map());
-  await assert.rejects(runFlashBleHil([...executeArguments().slice(0, -1), "flash-backup-manifest.json"], dependencies),
+  await assert.rejects(runFlashReviewed([...executeArguments().slice(0, -1), "flash-backup-manifest.json"], dependencies),
     /absolute/u);
   assert.deepEqual(reads, []);
   assert.deepEqual(commands, []);
 });
 
-test("BLE HIL execute refuses when --expected-mac differs from the backup target", async () => {
+test("flash execute refuses when --expected-mac differs from the backup target", async () => {
   const reviewed = reviewedManifest();
   const { dependencies, commands } = flashDependencies(new Map([
-    [HIL_MANIFEST_PATH, reviewed.manifest],
+    [MANIFEST_PATH, reviewed.manifest],
     [JSON.parse(reviewed.manifest).binaryPath, reviewed.binary],
     [BACKUP_MANIFEST_PATH, backupManifest(createHash("sha256").update(FULL_BACKUP).digest("hex"), OTHER_MAC)],
     [BACKUP_PATH, FULL_BACKUP],
   ]), EXAMPLE_MAC);
-  await assert.rejects(runFlashBleHil(executeArguments(JSON.parse(reviewed.manifest).binarySha256), dependencies), /full Flash backup target/u);
+  await assert.rejects(runFlashReviewed(executeArguments(JSON.parse(reviewed.manifest).binarySha256), dependencies), /full Flash backup target/u);
   assert.deepEqual(commands, []);
 });
 
-test("BLE HIL execute rejects a short backup binary before accepting its digest or opening serial", async () => {
+test("flash execute rejects a short backup binary before accepting its digest or opening serial", async () => {
   const reviewed = reviewedManifest();
   const { dependencies, commands } = flashDependencies(new Map([
-    [HIL_MANIFEST_PATH, reviewed.manifest],
+    [MANIFEST_PATH, reviewed.manifest],
     [JSON.parse(reviewed.manifest).binaryPath, reviewed.binary],
     [BACKUP_MANIFEST_PATH, backupManifest(createHash("sha256").update(Buffer.alloc(1)).digest("hex"))],
     [BACKUP_PATH, Buffer.alloc(1)],
   ]));
-  await assert.rejects(runFlashBleHil(executeArguments(JSON.parse(reviewed.manifest).binarySha256), dependencies), /size/u);
+  await assert.rejects(runFlashReviewed(executeArguments(JSON.parse(reviewed.manifest).binarySha256), dependencies), /size/u);
   assert.deepEqual(commands, []);
 });
 
-test("BLE HIL execute rejects a tampered full-size backup binary before opening serial", async () => {
+test("flash execute rejects a tampered full-size backup binary before opening serial", async () => {
   const reviewed = reviewedManifest();
   const { dependencies, commands } = flashDependencies(new Map([
-    [HIL_MANIFEST_PATH, reviewed.manifest],
+    [MANIFEST_PATH, reviewed.manifest],
     [JSON.parse(reviewed.manifest).binaryPath, reviewed.binary],
     [BACKUP_MANIFEST_PATH, backupManifest(createHash("sha256").update(FULL_BACKUP).digest("hex"))],
     [BACKUP_PATH, Buffer.from(FULL_BACKUP).fill(1, 0, 1)],
   ]));
-  await assert.rejects(runFlashBleHil(executeArguments(JSON.parse(reviewed.manifest).binarySha256), dependencies), /SHA/u);
+  await assert.rejects(runFlashReviewed(executeArguments(JSON.parse(reviewed.manifest).binarySha256), dependencies), /SHA/u);
   assert.deepEqual(commands, []);
 });
 
@@ -254,18 +247,18 @@ function stableArguments(sha256: string, expectedMac = EXAMPLE_MAC) {
   return ["--execute", "--port", "COM11", "--expected-mac", expectedMac, "--confirm-sha256", sha256];
 }
 
-test("stable flash discovers the newest private backup and writes only after three MACs agree", async () => {
-  const stable = stableManifest();
+test("flash discovers the newest private backup and writes only after three MACs agree", async () => {
+  const stable = standardManifest();
   const latestManifest = join(BACKUP_ROOT, "2026-08-31T07-50-00-000Z", "flash-backup-manifest.json");
   const { dependencies, commands } = flashDependencies(new Map([
-    [STABLE_MANIFEST_PATH, stable.manifest],
+    [MANIFEST_PATH, stable.manifest],
     [JSON.parse(stable.manifest).binaryPath, stable.binary],
     [latestManifest, backupManifest(createHash("sha256").update(FULL_BACKUP).digest("hex"))],
     [BACKUP_PATH, FULL_BACKUP],
   ]), EXAMPLE_MAC);
   const output: string[] = [];
   await runFlashReviewed(stableArguments(stable.binarySha256), {
-    ...dependencies, manifestPath: STABLE_MANIFEST_PATH,
+    ...dependencies, manifestPath: MANIFEST_PATH,
     listDirectory: async () => directoryEntries(["2026-08-30T07-00-00-000Z", "2026-08-31T07-50-00-000Z"]),
     write: (message) => { output.push(message); },
   });
@@ -275,49 +268,75 @@ test("stable flash discovers the newest private backup and writes only after thr
   assert.match(output.join(""), /FLASH_HASH_VERIFIED_AND_RESET/u);
 });
 
-test("stable flash refuses a connected chip that is not the backed-up device", async () => {
-  const stable = stableManifest();
+test("flash refuses a connected chip that is not the backed-up device", async () => {
+  const stable = standardManifest();
   const { dependencies, commands } = flashDependencies(new Map([
-    [STABLE_MANIFEST_PATH, stable.manifest],
+    [MANIFEST_PATH, stable.manifest],
     [JSON.parse(stable.manifest).binaryPath, stable.binary],
     [BACKUP_MANIFEST_PATH, backupManifest(createHash("sha256").update(FULL_BACKUP).digest("hex"))],
     [BACKUP_PATH, FULL_BACKUP],
   ]), OTHER_MAC);
   await assert.rejects(runFlashReviewed([...stableArguments(stable.binarySha256), "--backup-manifest", BACKUP_MANIFEST_PATH], {
-    ...dependencies, manifestPath: STABLE_MANIFEST_PATH,
+    ...dependencies, manifestPath: MANIFEST_PATH,
   }), /does not match the expected MAC/u);
   assert.equal(commands.length, 1);
   assert.ok(commands[0].includes("chip_id"));
 });
 
-test("stable flash accepts an explicit legacy backup location and still rejects a MAC mismatch before serial", async () => {
-  const stable = stableManifest();
+test("flash accepts an explicit legacy backup location and still rejects a MAC mismatch before serial", async () => {
+  const stable = standardManifest();
   const legacyManifest = "C:\\checkout\\firmware\\backups\\2026-08-31T07-50-00-000Z\\flash-backup-manifest.json";
   const { dependencies, commands, reads } = flashDependencies(new Map([
-    [STABLE_MANIFEST_PATH, stable.manifest],
+    [MANIFEST_PATH, stable.manifest],
     [JSON.parse(stable.manifest).binaryPath, stable.binary],
     [legacyManifest, backupManifest(createHash("sha256").update(FULL_BACKUP).digest("hex"))],
     [BACKUP_PATH, FULL_BACKUP],
   ]), EXAMPLE_MAC);
   await assert.rejects(runFlashReviewed([...stableArguments(stable.binarySha256, OTHER_MAC), "--backup-manifest", legacyManifest], {
-    ...dependencies, manifestPath: STABLE_MANIFEST_PATH,
+    ...dependencies, manifestPath: MANIFEST_PATH,
   }), /full Flash backup target/u);
   assert.ok(reads.includes(legacyManifest));
   assert.deepEqual(commands, []);
 });
 
-test("stable flash dry-run never reads backups or opens serial", async () => {
-  const stable = stableManifest();
+test("flash dry-run never reads backups or opens serial", async () => {
+  const stable = standardManifest();
   const { dependencies, commands, reads } = flashDependencies(new Map([
-    [STABLE_MANIFEST_PATH, stable.manifest],
+    [MANIFEST_PATH, stable.manifest],
     [JSON.parse(stable.manifest).binaryPath, stable.binary],
   ]));
   const output: string[] = [];
-  await runFlashReviewed([], { ...dependencies, manifestPath: STABLE_MANIFEST_PATH, write: (m) => { output.push(m); } });
+  await runFlashReviewed([], { ...dependencies, manifestPath: MANIFEST_PATH, write: (m) => { output.push(m); } });
   assert.deepEqual(commands, []);
-  assert.deepEqual(reads, [STABLE_MANIFEST_PATH, JSON.parse(stable.manifest).binaryPath]);
+  assert.deepEqual(reads, [MANIFEST_PATH, JSON.parse(stable.manifest).binaryPath]);
   assert.match(output.join(""), /SHA256 [0-9a-f]{64}/u);
   await assert.rejects(runFlashReviewed(["--backup-manifest", BACKUP_MANIFEST_PATH], dependencies), /only valid with --execute/u);
+});
+
+test("flash refuses version 2 and 3 candidates and points at firmware:review", async () => {
+  const legacy = legacyVersion3Manifest();
+  const files = new Map<string, string | Buffer>([
+    [MANIFEST_PATH, legacy.manifest],
+    [JSON.parse(legacy.manifest).binaryPath, legacy.binary],
+  ]);
+  const dry = flashDependencies(files);
+  await runFlashReviewed([], dry.dependencies);
+  assert.match(dry.output.join(""), /version 3 predates the standard BLE firmware; run firmware:review again/u);
+  assert.deepEqual(dry.commands, []);
+  const execute = flashDependencies(files, EXAMPLE_MAC);
+  await assert.rejects(runFlashReviewed(executeArguments(legacy.binarySha256), execute.dependencies), /version 3 predates/u);
+  assert.deepEqual(execute.commands, []);
+  const hil = flashDependencies(new Map([[MANIFEST_PATH, JSON.stringify({ ...JSON.parse(legacy.manifest), version: 2 })]]));
+  await assert.rejects(runFlashReviewed(executeArguments(legacy.binarySha256), hil.dependencies), /version 2 predates/u);
+});
+
+test("flash rejects the retired --experimental-ble-hil switch before any file or serial access", async () => {
+  const { dependencies, commands, reads } = flashDependencies(new Map());
+  await assert.rejects(runFlashReviewed(["--experimental-ble-hil", ...executeArguments()], dependencies),
+    /firmware:review, then firmware:flash/u);
+  await assert.rejects(runFlashReviewed(["--experimental-ble-hil"], dependencies), /standard firmware/u);
+  assert.deepEqual(reads, []);
+  assert.deepEqual(commands, []);
 });
 
 test("backup command fails closed on privacy validation before esptool or manifest output", async () => {

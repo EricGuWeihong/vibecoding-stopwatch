@@ -147,7 +147,7 @@ export const CORE_NODE_TEST_GROUPS: readonly { readonly reason: string; readonly
   { reason: "protocol-and-snapshot", patterns: [/^watch-command\./u, /snapshot/u, /canonical/u, /^bridge-envelope\./u,
     /^watch-exchange-service\./u, /^watch-data-snapshot\./u] },
   { reason: "ble-transport", patterns: [/^ble-/u, /^native-ble-adapter\./u, /transport/u] },
-  { reason: "firmware-safety-and-flash", patterns: [/^firmware-safety\./u, /^ble-hil-safety\./u, /^flash-/u, /^backup/u,
+  { reason: "firmware-safety-and-flash", patterns: [/^firmware-safety\./u, /^flash-/u, /^backup/u,
     /^idf-toolchain-paths\./u, /^managed-component/u] },
   { reason: "pairing-and-device-registry", patterns: [/^pair/u, /^device-registry/u] },
 ];

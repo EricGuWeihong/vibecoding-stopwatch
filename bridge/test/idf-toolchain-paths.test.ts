@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import test from "node:test";
 
 import {
@@ -11,12 +12,21 @@ import {
   shellScriptInvocation,
 } from "../src/firmware/idf-toolchain-paths.ts";
 
-test("shares the short Windows BLE probe build directory with artifact review", () => {
-  assert.equal(firmwareBuildDirectory("C:\\workspace", "ble-probe", "win32", {
+test("places the no-BLE baseline in a short directory and the standard build in the checkout", () => {
+  assert.equal(firmwareBuildDirectory("C:\\workspace", "no-ble-baseline", "win32", {
     LOCALAPPDATA: "C:\\Users\\tester\\AppData\\Local",
-  }), "C:\\Users\\tester\\AppData\\Local\\VibeCoding\\build\\stopwatch-ble-probe");
-  assert.equal(firmwareBuildDirectory("/workspace", "ble-probe", "darwin"),
-    "/workspace/firmware/vibecoding-stopwatch/build-ble-probe");
+  }), "C:\\Users\\tester\\AppData\\Local\\VibeCoding\\build\\stopwatch-no-ble-baseline");
+  assert.equal(firmwareBuildDirectory("C:\\workspace", "no-ble-baseline", "win32", {
+    LOCALAPPDATA: "C:\\Users\\tester\\AppData\\Local", VIBECODING_NO_BLE_BASELINE_BUILD_DIR: "D:\\probe\\baseline",
+  }), "D:\\probe\\baseline");
+  // The retired variable no longer redirects anything.
+  assert.equal(firmwareBuildDirectory("C:\\workspace", "no-ble-baseline", "win32", {
+    LOCALAPPDATA: "C:\\Users\\tester\\AppData\\Local", VIBECODING_BLE_PROBE_BUILD_DIR: "D:\\old-probe",
+  }), "C:\\Users\\tester\\AppData\\Local\\VibeCoding\\build\\stopwatch-no-ble-baseline");
+  assert.equal(firmwareBuildDirectory("/workspace", "no-ble-baseline", "darwin"),
+    "/workspace/firmware/vibecoding-stopwatch/build-no-ble-baseline");
+  assert.equal(firmwareBuildDirectory("C:\\workspace", "standard", "win32", {}),
+    "C:\\workspace\\firmware\\vibecoding-stopwatch\\build");
 });
 
 test("runs host fixtures through the native Node runner on Windows", () => {
@@ -81,8 +91,8 @@ test("executes firmware shell scripts directly on macOS", () => {
     { executable: "/workspace/build.sh", args: [] });
 });
 
-test("runs the stable firmware build natively on Windows", () => {
-  const invocation = firmwareBuildInvocation("C:\\workspace", "stable", {
+test("runs the standard firmware build natively on Windows with the BLE runtime forced on", () => {
+  const invocation = firmwareBuildInvocation("C:\\workspace", "standard", {
     platform: "win32", environment: { PATH: "C:\\Windows\\System32" },
     realpath: (path) => path.endsWith("esp-idf-v5.5.4")
       ? "C:\\idf\\esp-idf-v5.5.4"
@@ -90,14 +100,14 @@ test("runs the stable firmware build natively on Windows", () => {
   });
   assert.equal(invocation.executable,
     "C:\\idf\\tools\\python_env\\idf5.5_py3.12_env\\Scripts\\python.exe");
-  assert.deepEqual(invocation.args.slice(-2), ["reconfigure", "build"]);
+  assert.deepEqual(invocation.args.slice(1), ["-D", "VIBECODING_BLE_RUNTIME=ON", "reconfigure", "build"]);
   assert.equal(invocation.cwd, "C:\\workspace\\firmware\\vibecoding-stopwatch");
   assert.equal(invocation.environment.IDF_PATH, "C:/idf/esp-idf-v5.5.4");
   assert.match(invocation.environment.PATH ?? "", /cmake\\3\.30\.2\\bin/u);
 });
 
-test("uses a short current-user build directory for the Windows BLE probe", () => {
-  const invocation = firmwareBuildInvocation("C:\\workspace", "ble-probe", {
+test("builds the no-BLE baseline in its own directory with the BLE runtime off", () => {
+  const invocation = firmwareBuildInvocation("C:\\workspace", "no-ble-baseline", {
     platform: "win32",
     environment: { LOCALAPPDATA: "C:\\Users\\tester\\AppData\\Local", PATH: "C:\\Windows\\System32" },
     realpath: (path) => path.endsWith("esp-idf-v5.5.4")
@@ -105,14 +115,30 @@ test("uses a short current-user build directory for the Windows BLE probe", () =
       : "C:\\idf\\tools",
   });
   assert.deepEqual(invocation.args.slice(1, 5), [
-    "-B", "C:\\Users\\tester\\AppData\\Local\\VibeCoding\\build\\stopwatch-ble-probe",
-    "-D", "VIBECODING_BLE_LINK_PROBE=ON",
+    "-B", "C:\\Users\\tester\\AppData\\Local\\VibeCoding\\build\\stopwatch-no-ble-baseline",
+    "-D", "VIBECODING_BLE_RUNTIME=OFF",
   ]);
 });
 
-test("keeps the macOS BLE probe build on its reviewed shell script", () => {
-  const invocation = firmwareBuildInvocation("/workspace", "ble-probe", { platform: "darwin" });
+test("keeps the macOS builds on their reviewed shell scripts", () => {
+  assert.equal(firmwareBuildInvocation("/workspace", "standard", { platform: "darwin" }).executable,
+    "/workspace/firmware/vibecoding-stopwatch/scripts/build_locked_idf.sh");
+  const invocation = firmwareBuildInvocation("/workspace", "no-ble-baseline", { platform: "darwin" });
   assert.equal(invocation.executable,
-    "/workspace/firmware/vibecoding-stopwatch/scripts/build_ble_link_probe.sh");
+    "/workspace/firmware/vibecoding-stopwatch/scripts/build_no_ble_baseline.sh");
   assert.deepEqual(invocation.args, []);
+});
+
+test("BLE runtime is on by default and only the baseline turns it off", async () => {
+  const project = await readFile(resolve("firmware/vibecoding-stopwatch/CMakeLists.txt"), "utf8");
+  const option = project.indexOf('option(VIBECODING_BLE_RUNTIME "Link and start the BLE transport" ON)');
+  // Declared before project() so main/CMakeLists.txt sees it on the first configure.
+  assert.ok(option >= 0 && option < project.indexOf("project(StopWatch-UserDemo)"));
+  assert.doesNotMatch(project, /--undefined/u);
+  const main = await readFile(resolve("firmware/vibecoding-stopwatch/main/CMakeLists.txt"), "utf8");
+  assert.match(main, /if\(VIBECODING_BLE_RUNTIME\)\s+target_compile_definitions\(\$\{COMPONENT_LIB\} PRIVATE VIBECODING_BLE_RUNTIME=1\)/u);
+  const standard = await readFile(resolve("firmware/vibecoding-stopwatch/scripts/build_locked_idf.sh"), "utf8");
+  assert.match(standard, /-D VIBECODING_BLE_RUNTIME=ON reconfigure build/u);
+  const baseline = await readFile(resolve("firmware/vibecoding-stopwatch/scripts/build_no_ble_baseline.sh"), "utf8");
+  assert.match(baseline, /-B build-no-ble-baseline -D VIBECODING_BLE_RUNTIME=OFF reconfigure build/u);
 });

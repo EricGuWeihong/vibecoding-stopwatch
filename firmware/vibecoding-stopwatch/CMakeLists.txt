@@ -2,14 +2,13 @@
 # CMakeLists in this exact order for cmake to work correctly
 cmake_minimum_required(VERSION 3.16)
 
+# The BLE transport is a standard part of the firmware. OFF exists only for the
+# no-BLE developer baseline that firmware:review --scope full builds to measure
+# the static DIRAM cost of BLE; it is never a flashable candidate. Declared
+# before project() so main/CMakeLists.txt sees it on the first configure.
+# The option has a new name on purpose: a stale entry for the former link-probe
+# option in an old CMakeCache.txt has no effect on it.
+option(VIBECODING_BLE_RUNTIME "Link and start the BLE transport" ON)
+
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(StopWatch-UserDemo)
-
-# Offline-only link probe: retain the existing BLE start path so the memory
-# budget can measure its complete static dependency closure. Stable firmware
-# never enables this option, and firmware review rejects a reachable start().
-option(VIBECODING_BLE_LINK_PROBE "Retain BLE start path for offline size analysis" OFF)
-if(VIBECODING_BLE_LINK_PROBE)
-    target_link_options(${CMAKE_PROJECT_NAME}.elf PRIVATE
-        "-Wl,--undefined=_ZN10vibecoding23WatchBridgeBleTransport5startEv")
-endif()

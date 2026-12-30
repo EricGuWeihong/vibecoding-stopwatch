@@ -149,12 +149,21 @@ private:
 public:
     TransportPreference transportPreference() const { return _transport_preference.load(); }
     void setTransportPreference(TransportPreference preference);
+    /** A refused or failed BLE attempt is still holding off the next one. */
+    bool bleCooldownActive() const;
 
 private:
-    std::atomic<TransportPreference> _transport_preference{TransportPreference::Auto};
-    /** Set when the controller could not be started at all, not when no peer connected. */
-    bool _ble_start_failed = false;
-    uint32_t _last_ble_failure_ms = 0;
+    // Factory default for a watch with no stored preference. AUTO does not
+    // return to Wi-Fi by itself once it is on BLE, so it is not a safe default
+    // for someone who has not set up the desktop BLE helper.
+    std::atomic<TransportPreference> _transport_preference{TransportPreference::WifiOnly};
+    /**
+     * Set when the controller could not be brought up at all (memory gate
+     * refused or start() failed), not when no peer connected. Atomic because
+     * Settings reads the cooldown from the UI task.
+     */
+    std::atomic<bool> _ble_start_failed{false};
+    std::atomic<uint32_t> _last_ble_failure_ms{0};
     bool activeTransportConnected() const;
     void setStatus(ReceiverStatus status);
 

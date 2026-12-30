@@ -26,7 +26,7 @@ Neither script disables TLS checks. On Windows hosts that cannot reach the certi
 Do **not** use `idf.py flash` for day-to-day writes. It rewrites the bootloader, partition table and OTA data, and it keeps no backup. Use the guarded tools from the repository root instead; they only ever write the reviewed App image at `0x20000`:
 
 1. `pnpm firmware:backup --port <COMn | /dev/cu.usbmodemXXXX>` reads the full 16 MiB flash (read-only) into a private, per-user directory and prints `TARGET <mac>`.
-2. `pnpm firmware:review` (or `pnpm firmware:review-ble-hil` for the experimental BLE image) runs the tests and builds, and writes a content-addressed candidate plus a two-hour manifest.
+2. `pnpm firmware:review` runs the tests and builds the standard firmware (the BLE transport is always linked), and writes a content-addressed candidate plus a two-hour manifest. There is one flow; the former separate BLE image and its tools are gone.
 3. `pnpm firmware:flash` with no arguments is a dry run. To write, pass `--execute --port <port> --expected-mac <TARGET from step 1> --confirm-sha256 <full SHA from step 2>`.
 
 No device MAC is built into the tools. A write only happens when the `--expected-mac` you type, the MAC recorded in a backup that is less than 24 hours old, and the MAC the connected chip reports all agree. By default the newest backup in the private directory is used; `--backup-manifest <absolute path>` selects another one (including backups that older versions wrote under `firmware/backups/`). Details: [`docs/development/firmware-safety-gates.md`](../docs/development/firmware-safety-gates.md).

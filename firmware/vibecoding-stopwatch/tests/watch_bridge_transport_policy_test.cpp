@@ -37,6 +37,45 @@ int main()
     input.ble_start_failed = false;
     input.now_ms = 40'000;
 
+    // A refused memory gate counts as a failed attempt, exactly like a failed
+    // start; nothing else in the lifecycle starts the cooldown.
+    assert(bleAttemptStartsCooldown(LocalTransportEvent::BleMemoryRejected));
+    assert(bleAttemptStartsCooldown(LocalTransportEvent::BleStartFailed));
+    assert(!bleAttemptStartsCooldown(LocalTransportEvent::BleMemoryAccepted));
+    assert(!bleAttemptStartsCooldown(LocalTransportEvent::BleStarted));
+    assert(!bleAttemptStartsCooldown(LocalTransportEvent::BleStopFailed));
+    assert(!bleAttemptStartsCooldown(LocalTransportEvent::RequestBleFallback));
+    assert(bleCooldownActive(true, 20'000, 20'000));
+    assert(bleCooldownActive(true, 20'000 + kBleStartFailureCooldownMs - 1, 20'000));
+    assert(!bleCooldownActive(true, 20'000 + kBleStartFailureCooldownMs, 20'000));
+    assert(!bleCooldownActive(false, 20'000, 20'000));
+    // millis() wraps; unsigned subtraction keeps the window correct across it.
+    assert(bleCooldownActive(true, 1'000, 0xFFFF'FFFFu - 1'000));
+
+    // After a refused gate under AUTO the Wi-Fi failure window alone does not
+    // trigger another attempt until the cooldown has passed.
+    input.ble_start_failed = true;
+    input.last_ble_failure_ms = 35'000;
+    assert(!shouldAutomaticallyRequestBle(input));
+    input.now_ms = 35'000 + kBleStartFailureCooldownMs;
+    assert(shouldAutomaticallyRequestBle(input));
+
+    // BLE ONLY obeys the same cooldown: it used to return before the check and
+    // rebuilt Wi-Fi only to tear it down again on every health observation.
+    input.preference = TransportPreference::BleOnly;
+    input.unhealthy_observed = false;
+    input.now_ms = 36'000;
+    assert(!shouldAutomaticallyRequestBle(input));
+    input.now_ms = 35'000 + kBleStartFailureCooldownMs - 1;
+    assert(!shouldAutomaticallyRequestBle(input));
+    input.now_ms = 35'000 + kBleStartFailureCooldownMs;
+    assert(shouldAutomaticallyRequestBle(input));
+    input.preference = TransportPreference::Auto;
+    input.unhealthy_observed = true;
+    input.ble_start_failed = false;
+    input.last_ble_failure_ms = 0;
+    input.now_ms = 40'000;
+
     // Explicit choices ignore the Wi-Fi observation entirely.
     input.preference = TransportPreference::WifiOnly;
     assert(!shouldAutomaticallyRequestBle(input));

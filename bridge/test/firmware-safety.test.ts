@@ -4,7 +4,11 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import test from "node:test";
 
-import { BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES } from "../src/firmware/ble-memory-budget.ts";
+import {
+  BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES,
+  BLE_RUNTIME_MINIMUM_FREE_INTERNAL_BYTES,
+  BLE_RUNTIME_REQUIRED_LARGEST_BLOCK_BYTES,
+} from "../src/firmware/ble-memory-budget.ts";
 
 import {
   BANNED_FIRMWARE_SHA256,
@@ -13,7 +17,7 @@ import {
   STOPWATCH_APP_OFFSET,
   STOPWATCH_APP_PARTITION_BYTES,
   reviewBootLog,
-  reviewStableFirmwareCandidate,
+  reviewFirmwareCandidate,
   parseEspToolMac,
   parseFirmwareFlashArguments,
   validateFlashRequest,
@@ -33,7 +37,7 @@ function validFacts(): FirmwareCandidateFacts {
     appPartitionBytes: STOPWATCH_APP_PARTITION_BYTES,
     binaryBytes: STOPWATCH_APP_PARTITION_BYTES - MINIMUM_APP_RESERVE_BYTES,
     binarySha256: "a".repeat(64), binaryMtimeMs: 2000, newestSourceMtimeMs: 1000,
-    bleStartLinked: false, bleMemoryTelemetryLinked: true, audioInputReadCallsites: 1,
+    bleRuntimeConfigured: true, bleStartLinked: true, bleMemoryTelemetryLinked: true, audioInputReadCallsites: 1,
     automatedTests: 120, automatedTestsPassed: true,
     hostFixtures: 4, hostFixturesPassed: true, buildPassed: true, testScope: "full",
   };
@@ -42,47 +46,52 @@ function validFacts(): FirmwareCandidateFacts {
 function validManifest(bytes = Buffer.alloc(STOPWATCH_APP_PARTITION_BYTES - MINIMUM_APP_RESERVE_BYTES, 0x5a)): ReviewedFirmwareManifest {
   const created = new Date("2026-08-12T08:00:00.000Z");
   return {
-    version: 3, status: "passed", createdAt: created.toISOString(),
+    version: 4, status: "passed", createdAt: created.toISOString(),
     expiresAt: new Date(created.getTime() + 60 * 60 * 1000).toISOString(),
     appOffset: STOPWATCH_APP_OFFSET,
     appPartitionBytes: STOPWATCH_APP_PARTITION_BYTES,
     binaryPath: `/reviewed/candidate-${createHash("sha256").update(bytes).digest("hex")}.bin`,
     binaryBytes: bytes.byteLength, binarySha256: createHash("sha256").update(bytes).digest("hex"),
-    review: { profile: "stable-no-ble-runtime", automatedTests: 120, hostFixtures: 4,
+    review: { profile: "standard-ble-runtime", automatedTests: 120, hostFixtures: 4,
       reserveBytes: MINIMUM_APP_RESERVE_BYTES, bleStaticDiramDeltaBytes: 16_440,
-      bleProbeDiramFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES + 6_221,
+      bleRuntimeDiramFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES + 6_221,
       bleRequiredDiramFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES,
       testScope: "full", testBase: null, selectedTestFiles: 120, selectedFixtures: 4 },
   };
 }
 
-test("stable firmware candidate requires fresh artifacts, reserve and no reachable BLE start", () => {
-  assert.equal(reviewStableFirmwareCandidate(validFacts()).passed, true);
-  const unsafe = reviewStableFirmwareCandidate({
+test("firmware candidate requires fresh artifacts, reserve and the BLE runtime configured and linked", () => {
+  assert.equal(reviewFirmwareCandidate(validFacts()).passed, true);
+  const unsafe = reviewFirmwareCandidate({
     ...validFacts(), binaryMtimeMs: 999, binaryBytes: STOPWATCH_APP_PARTITION_BYTES - MINIMUM_APP_RESERVE_BYTES + 1,
-    bleStartLinked: true,
+    bleRuntimeConfigured: false, bleStartLinked: false,
   });
   assert.equal(unsafe.passed, false);
   assert.deepEqual(unsafe.violations, [
-    "insufficient-app-reserve", "stale-build-artifact", "ble-start-linked-in-stable-candidate",
+    "insufficient-app-reserve", "stale-build-artifact", "ble-runtime-not-configured", "ble-runtime-not-linked",
   ]);
+  // A cache that says ON with no start() in the ELF, or the reverse, is not enough.
+  assert.deepEqual(reviewFirmwareCandidate({ ...validFacts(), bleStartLinked: false }).violations,
+    ["ble-runtime-not-linked"]);
+  assert.deepEqual(reviewFirmwareCandidate({ ...validFacts(), bleRuntimeConfigured: false }).violations,
+    ["ble-runtime-not-configured"]);
 });
 
-test("stable firmware candidate requires exactly one audio input read callsite", () => {
-  assert.deepEqual(reviewStableFirmwareCandidate({
+test("firmware candidate requires exactly one audio input read callsite", () => {
+  assert.deepEqual(reviewFirmwareCandidate({
     ...validFacts(), audioInputReadCallsites: 2,
   }).violations, ["audio-input-not-single-owner"]);
-  assert.deepEqual(reviewStableFirmwareCandidate({
+  assert.deepEqual(reviewFirmwareCandidate({
     ...validFacts(), audioInputReadCallsites: 0,
   }).violations, ["audio-input-not-single-owner"]);
 });
 
-test("stable firmware candidate allows zero tests or fixtures only in change scope", () => {
-  assert.deepEqual(reviewStableFirmwareCandidate({ ...validFacts(), automatedTests: 0, hostFixtures: 0 }).violations,
+test("firmware candidate allows zero tests or fixtures only in change scope", () => {
+  assert.deepEqual(reviewFirmwareCandidate({ ...validFacts(), automatedTests: 0, hostFixtures: 0 }).violations,
     ["automated-tests-not-passed", "host-fixtures-not-passed"]);
-  assert.deepEqual(reviewStableFirmwareCandidate({ ...validFacts(), testScope: "feature", hostFixtures: 0 }).violations,
+  assert.deepEqual(reviewFirmwareCandidate({ ...validFacts(), testScope: "feature", hostFixtures: 0 }).violations,
     ["host-fixtures-not-passed"]);
-  assert.equal(reviewStableFirmwareCandidate({ ...validFacts(), testScope: "change", automatedTests: 0, hostFixtures: 0 }).passed,
+  assert.equal(reviewFirmwareCandidate({ ...validFacts(), testScope: "change", automatedTests: 0, hostFixtures: 0 }).passed,
     true);
 });
 
@@ -106,12 +115,12 @@ test("review manifest records the test scope and rejects records without it", ()
     { ...manifest.review, selectedTestFiles: 0 },
     { ...manifest.review, testScope: "feature", testBase: base, automatedTests: 0, selectedTestFiles: 0 },
   ]) {
-    assert.throws(() => validateReviewedManifest({ ...manifest, review }, now), /stable gate/);
+    assert.throws(() => validateReviewedManifest({ ...manifest, review }, now), /firmware gate/);
   }
 });
 
-test("stable firmware candidate requires linked read-only BLE memory telemetry", () => {
-  assert.deepEqual(reviewStableFirmwareCandidate({
+test("firmware candidate requires linked read-only BLE memory telemetry", () => {
+  assert.deepEqual(reviewFirmwareCandidate({
     ...validFacts(), bleMemoryTelemetryLinked: false,
   }).violations, ["ble-memory-telemetry-not-linked"]);
 });
@@ -172,13 +181,26 @@ test("review manifest rejects expiry, unknown fields and post-review binary chan
   assert.throws(() => verifyFirmwareBytes(checked, Buffer.from("tampered firmware")), /changed after review/);
   assert.throws(() => validateReviewedManifest({ ...manifest, extra: true }, new Date("2026-08-12T08:30:00.000Z")), /fields/);
   assert.throws(() => validateReviewedManifest({ ...manifest, binaryPath: "/reviewed/app.bin" }, new Date("2026-08-12T08:30:00.000Z")), /content-addressed/);
-  assert.throws(() => validateReviewedManifest({ ...manifest, version: 2 }, new Date("2026-08-12T08:30:00.000Z")), /fields/);
+  // The former BLE HIL (v2) and no-BLE (v3) candidates are refused with a pointer to the new review.
+  assert.throws(() => validateReviewedManifest({ ...manifest, version: 2 }, new Date("2026-08-12T08:30:00.000Z")),
+    /version 2 predates[\s\S]*firmware:review/);
+  assert.throws(() => validateReviewedManifest({ ...manifest, version: 3, review: { ...manifest.review,
+    profile: "stable-no-ble-runtime" } }, new Date("2026-08-12T08:30:00.000Z")), /version 3 predates/);
+  assert.throws(() => validateReviewedManifest({ ...manifest, version: 5 }, new Date("2026-08-12T08:30:00.000Z")), /fields/);
+  assert.throws(() => validateReviewedManifest({ ...manifest, review: { ...manifest.review, profile: "stable-no-ble-runtime" } },
+    new Date("2026-08-12T08:30:00.000Z")), /review fields/);
   // Reviewed manifests describe an image, never a device: a pinned target MAC is an unknown field.
   assert.throws(() => validateReviewedManifest({ ...manifest, targetMac: EXAMPLE_MAC }, new Date("2026-08-12T08:30:00.000Z")), /fields/);
   assert.throws(() => validateReviewedManifest({
-    ...manifest, review: { ...manifest.review, bleProbeDiramFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES - 1 },
-  }, new Date("2026-08-12T08:30:00.000Z")), /stable gate/);
+    ...manifest, review: { ...manifest.review, bleRuntimeDiramFreeBytes: BLE_OFFLINE_REQUIRED_DIRAM_FREE_BYTES - 1 },
+  }, new Date("2026-08-12T08:30:00.000Z")), /firmware gate/);
   assert.throws(() => validateReviewedManifest(manifest, new Date("2026-08-12T10:00:00.000Z")), /expired/);
+  // At most two hours between review and expiry; the former 24-hour allowance is gone.
+  const created = Date.parse(manifest.createdAt);
+  assert.equal(validateReviewedManifest({ ...manifest, expiresAt: new Date(created + 2 * 60 * 60 * 1000).toISOString() },
+    new Date("2026-08-12T08:30:00.000Z")).version, 4);
+  assert.throws(() => validateReviewedManifest({ ...manifest, expiresAt: new Date(created + 2 * 60 * 60 * 1000 + 1).toISOString() },
+    new Date("2026-08-12T08:30:00.000Z")), /expired/);
   const bannedSha = [...BANNED_FIRMWARE_SHA256][0]!;
   assert.throws(() => validateReviewedManifest({
     ...manifest,
@@ -206,8 +228,8 @@ test("flash execution binds operator MAC, backup MAC and live MAC, plus port and
 });
 
 test("flash safety sources carry no compiled-in device identity", async () => {
-  for (const file of ["firmware-safety.ts", "ble-hil-safety.ts", "review-firmware.ts", "review-ble-hil-firmware.ts",
-    "flash-reviewed-firmware.ts", "flash-ble-hil-firmware.ts", "backup-flash.ts", "flash-backup.ts"]) {
+  for (const file of ["firmware-safety.ts", "review-firmware.ts", "review-ble-memory.ts",
+    "flash-reviewed-firmware.ts", "backup-flash.ts", "flash-backup.ts"]) {
     const source = await readFile(resolve("bridge/src/firmware", file), "utf8");
     assert.doesNotMatch(source, /EXPECTED_STOPWATCH_MAC/u, file);
     assert.doesNotMatch(source, /["'`][0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}["'`]/iu, file);
@@ -242,6 +264,9 @@ test("flash CLI is dry-run by default and parses one unambiguous esptool identit
   });
   assert.throws(() => parseFirmwareFlashArguments(["--execute", "--execute"]), /Duplicate/);
   assert.throws(() => parseFirmwareFlashArguments(["--manifest", "unsafe.json"]), /Invalid/);
+  // The former separate BLE flasher's switch points at the standard flow instead of a generic error.
+  assert.throws(() => parseFirmwareFlashArguments(["--execute", "--experimental-ble-hil"]),
+    /standard firmware[\s\S]*firmware:review[\s\S]*firmware:flash/);
   assert.equal(parseEspToolMac("MAC: 02:00:00:00:00:01\nMAC: 02:00:00:00:00:01\n"), EXAMPLE_MAC);
   assert.throws(() => parseEspToolMac("MAC: 02:00:00:00:00:01\nMAC: 02:00:00:00:00:02\n"), /exactly one/);
 });
@@ -271,4 +296,17 @@ test("boot log gate requires all native apps, sixty seconds and zero fatal reset
   assert.deepEqual(reviewBootLog(healthy.replace(/^.*checkpoint=receiver_started.*\n/mu, ""), 65_000).violations, [
     "ble-memory-checkpoints-missing",
   ]);
+  // The boot-log review applies the firmware's own thresholds: the gate is
+  // "ready" from exactly the required largest block and free memory upward.
+  const lastLine = (largest: number, free: number, gate: string) => healthy.replace(
+    /checkpoint=native_apps_ready .*$/mu,
+    `checkpoint=native_apps_ready native_apps=1 wifi_started=0 largest_internal=${largest} free_internal=${free} gate=${gate}`,
+  ).replace(/checkpoint=receiver_started native_apps=0 wifi_started=1/u, "checkpoint=receiver_started native_apps=0 wifi_started=0");
+  const required = BLE_RUNTIME_REQUIRED_LARGEST_BLOCK_BYTES;
+  const minimumFree = BLE_RUNTIME_MINIMUM_FREE_INTERNAL_BYTES;
+  assert.equal(reviewBootLog(lastLine(required, minimumFree, "ready"), 65_000).passed, true);
+  assert.equal(reviewBootLog(lastLine(required - 1, minimumFree, "largest_block_insufficient"), 65_000).passed, true);
+  assert.equal(reviewBootLog(lastLine(required, minimumFree - 1, "free_internal_insufficient"), 65_000).passed, true);
+  assert.deepEqual(reviewBootLog(lastLine(required - 1, minimumFree, "ready"), 65_000).violations,
+    ["ble-memory-checkpoint-invalid:native_apps_ready"]);
 });

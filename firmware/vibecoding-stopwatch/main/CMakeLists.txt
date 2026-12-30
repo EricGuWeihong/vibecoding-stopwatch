@@ -46,7 +46,7 @@ idf_component_register(
 # firmware stack frame. Keep oversized frames as a build failure regression gate.
 target_compile_options(${COMPONENT_LIB} PRIVATE -Werror=frame-larger-than=4096)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE VIBECODING_LOCAL_CLAUDE_PET=${VIBECODING_LOCAL_CLAUDE_PET})
-if(VIBECODING_BLE_LINK_PROBE)
+if(VIBECODING_BLE_RUNTIME)
     target_compile_definitions(${COMPONENT_LIB} PRIVATE VIBECODING_BLE_RUNTIME=1)
 else()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE VIBECODING_BLE_RUNTIME=0)

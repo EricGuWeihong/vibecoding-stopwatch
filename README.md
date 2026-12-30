@@ -4,7 +4,27 @@
 「手腕遥控器」：在手表上看 Codex / Claude / DeepSeek Harness（DSH）的任务状态和用量，
 处理审批请求，按住按键说话，把整理好的指令投递到电脑上对应的会话里。
 
-> 非官方个人项目，处于持续开发中。稳定固件不含 BLE；BLE 只存在于单独的实验固件。
+> 非官方个人项目，处于持续开发中。
+
+![VibeCoding StopWatch 界面总览：主页、任务、通知栏、提问、审批、语音录入](docs/images/readme/overview.png)
+
+## 界面一览
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/readme/home.png" width="240" alt="主页"><br><b>主页</b><br>当前 Provider 的宠物、左右用量弧线；宠物下方的胶囊显示未读和运行中的任务数</td>
+    <td align="center" width="33%"><img src="docs/images/readme/tasks.png" width="240" alt="任务列表"><br><b>任务</b><br>按状态着色：橙 = 等你处理，红 = 异常，蓝 = 运行中或空闲，绿 = 完成；点按把电脑切到该会话</td>
+    <td align="center" width="33%"><img src="docs/images/readme/notifications.png" width="240" alt="通知栏"><br><b>通知栏</b><br>ACTION（待你处理）/ COMPLETED（未读完成）/ EARLIER（历史）三组，点按即已读并跳转</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/readme/question.png" width="240" alt="提问"><br><b>回答提问</b><br>DSH 的 <code>ask_user_question</code> 全屏弹出，直接在手表上选项作答</td>
+    <td align="center"><img src="docs/images/readme/approval.png" width="240" alt="审批"><br><b>审批</b><br>意图标题 + 完整参数，按键 Reject / Approve，也可 Allow for Session 或中断任务</td>
+    <td align="center"><img src="docs/images/readme/voice-review.png" width="240" alt="语音审阅"><br><b>语音输入</b><br>按住说话，识别并整理成指令，在手表上审阅后投递到选中的会话</td>
+  </tr>
+</table>
+
+截图来自仓库内的 [466×466 模拟器](simulator/README.md)（按固件界面绘制，示例数据均为虚构），
+可用 `python simulator/scripts/capture-readme.py` 重新生成；与真机相比字形宽度可能差 1–2 像素。
 
 ## 能做什么
 
@@ -22,6 +42,9 @@
   在手表上审阅后投递到选中的会话。
 - **用量弧线**：左右两条弧显示用量（见下文「两种使用方式」）。
 - **宠物**：每个 Provider 一只像素宠物，可点按互动（见「素材与许可证」）。
+- **两种无线传输**：Wi-Fi（HTTPS）和 BLE 都随标准固件提供，二者互斥运行。公司网络隔离客户端、
+  手表连不到电脑时用 BLE；出厂默认 WI-FI ONLY，在手表 Settings → CONNECTION 切换
+  （BLE 需先在电脑上配置 helper，见下文「快速开始」第 7 步）。
 - **多主机**：一块手表最多保存 3 台电脑的 Host Profile（例如个人 Mac 和受限企业环境中的 Windows），
   明确显示当前控制哪台电脑。
 - **DeepSeek Harness 0.4**：DSH companion 插件适配 DSH Desktop 0.4（`>=0.4.0-rc.1 <0.5.0-0`）。
@@ -41,7 +64,7 @@
 ```text
  StopWatch（ESP-IDF 固件）
      │  Wi-Fi：HTTPS + 设备密钥（配对时钉住的自签 CA）
-     │  BLE：加密 GATT（仅实验固件）
+     │  BLE：GATT 之上应用层双向认证（X25519）+ AES-256-GCM 记录层
      │  USB：仅用于配对（ESP-IDF Security2）
      ▼
  Bridge（Node.js，电脑端，当前用户权限）
@@ -82,6 +105,8 @@
    - 语音：`pnpm bridge:voice-config`，见 [语音、ASR、词典与指令整理](docs/architecture/voice-and-asr.md)；
    - Claude 审批：`pnpm bridge:claude-hook-config`；
    - DSH：构建并安装 [dsh-companion](integrations/dsh-companion/README.md)；
+   - BLE：手表出厂默认 WI-FI ONLY。在电脑上构建并配置 BLE helper（见 [bridge/README.md](bridge/README.md#ble)）后，
+     在手表 Settings → CONNECTION 选 BLE ONLY 或 AUTO 启用；
    - 开机自启：`pnpm bridge:autostart`（预览）/ `-- --install`。
 
 更多命令见 [bridge/README.md](bridge/README.md)。

@@ -20,17 +20,15 @@ bool shouldAutomaticallyRequestBle(const AutomaticTransportPolicyInput& input)
     // Starting the controller allocates from a heap the apps are still filling,
     // and switching mid-command would lose it.
     if (!input.native_apps_ready || input.mutation_in_flight) return false;
+    // A controller that would not start (or a memory gate that refused it) will
+    // not do better a second later. Checked before the BleOnly shortcut: without
+    // it BLE ONLY tore Wi-Fi down and rebuilt it on every health observation.
+    if (bleCooldownActive(input.ble_start_failed, input.now_ms, input.last_ble_failure_ms)) return false;
     // Chosen explicitly: no waiting for Wi-Fi to prove itself unusable first.
     if (input.preference == TransportPreference::BleOnly) return true;
 
     if (!input.unhealthy_observed) return false;
-    if (input.now_ms - input.unhealthy_since_ms < kWifiFailureBeforeBleMs) return false;
-    // A controller that would not start will not start a second later either.
-    if (input.ble_start_failed &&
-        input.now_ms - input.last_ble_failure_ms < kBleStartFailureCooldownMs) {
-        return false;
-    }
-    return true;
+    return input.now_ms - input.unhealthy_since_ms >= kWifiFailureBeforeBleMs;
 }
 
 bool shouldRestoreWifi(TransportPreference preference, bool bleStartFailed, bool mutationInFlight)

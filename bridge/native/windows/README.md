@@ -15,5 +15,7 @@ Build on Windows with an installed .NET 8 SDK:
 dotnet publish .\VibeCodingBleHelper\VibeCodingBleHelper.csproj -c Release -r win-x64 --self-contained true
 ```
 
-The native project cannot be compiled or executed on macOS; its source/contract is covered by the shared
-Node helper protocol tests and must pass the Windows checklist before release promotion.
+Register the published `VibeCodingBleHelper.exe` with `pnpm bridge:ble-helper-config -- --helper <absolute path>`
+(see [bridge/README.md](../../README.md#ble)). The native project cannot be compiled or executed on macOS; its
+source/contract is covered by the shared Node helper protocol tests. Validation scope: see
+[SECURITY.md](../../../SECURITY.md).

@@ -20,7 +20,7 @@
 
 以下字体均以 SIL Open Font License 1.1 授权，全文见 [LICENSES/OFL-1.1.txt](LICENSES/OFL-1.1.txt)
 （亦见 <https://openfontlicense.org/open-font-license-official-text/>）。
-仓库只包含用 `lv_font_conv` 生成的位图子集，不包含原始字体文件。版权行以各上游字体发布包为准。
+固件只包含用 `lv_font_conv` 生成的位图子集，不包含原始字体文件（模拟器的一份例外见本节末尾）。版权行以各上游字体发布包为准。
 
 | 生成文件 | 字体 | 版权方 | 上游 |
 |---|---|---|---|
@@ -31,6 +31,13 @@
 
 `vibecoding_cjk_22.c` 是本项目从思源黑体生成的常用汉字子集；按 OFL，该衍生字体数据同样以 OFL 1.1 分发，
 且不得以 “Source” 作为其字体名称。
+
+模拟器另外包含一份**原始字体文件**，用来按固件的 Montserrat 字形绘制界面，同样以 OFL 1.1 分发，
+许可证文本随文件放在同一目录：
+
+| 文件 | 字体 | 版权方 | 上游 |
+|---|---|---|---|
+| `simulator/src/assets/fonts/Montserrat-Medium.ttf`（许可证 `Montserrat-OFL.txt`） | Montserrat Medium | Copyright 2011 The Montserrat Project Authors | <https://github.com/JulietaUla/Montserrat> |
 生成时使用 LVGL 随附的 `scripts/built_in_font/SourceHanSansSC-Normal.otf`，其许可证文件
 （`scripts/built_in_font/font_license/SourceHanSansSC/LICENSE.txt`）中的版权声明原文为：
 

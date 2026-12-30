@@ -75,7 +75,13 @@ export function firmwareHostFixtureInvocation(
   };
 }
 
-export type FirmwareBuildProfile = "stable" | "ble-probe";
+/**
+ * `standard` is the only flashable firmware and always links the BLE runtime.
+ * `no-ble-baseline` is the same project built with VIBECODING_BLE_RUNTIME=OFF;
+ * firmware:review --scope full builds it only to measure the static DIRAM cost
+ * of BLE, and it is never reviewed for flashing.
+ */
+export type FirmwareBuildProfile = "standard" | "no-ble-baseline";
 
 export function firmwareBuildDirectory(
   root: string,
@@ -85,14 +91,15 @@ export function firmwareBuildDirectory(
 ): string {
   const pathApi = platform === "win32" ? win32 : posix;
   const firmware = pathApi.join(root, "firmware", "vibecoding-stopwatch");
-  if (profile === "stable") return pathApi.join(firmware, "build");
+  if (profile === "standard") return pathApi.join(firmware, "build");
   if (platform === "win32") {
-    return environment.VIBECODING_BLE_PROBE_BUILD_DIR
+    // A short path outside the checkout keeps Windows under its path limits.
+    return environment.VIBECODING_NO_BLE_BASELINE_BUILD_DIR
       ?? (environment.LOCALAPPDATA
-        ? win32.join(environment.LOCALAPPDATA, "VibeCoding", "build", "stopwatch-ble-probe")
-        : win32.join(firmware, "build-ble-probe"));
+        ? win32.join(environment.LOCALAPPDATA, "VibeCoding", "build", "stopwatch-no-ble-baseline")
+        : win32.join(firmware, "build-no-ble-baseline"));
   }
-  return pathApi.join(firmware, "build-ble-probe");
+  return pathApi.join(firmware, "build-no-ble-baseline");
 }
 
 export function firmwareBuildInvocation(
@@ -111,7 +118,7 @@ export function firmwareBuildInvocation(
   const firmware = pathApi.join(root, "firmware", "vibecoding-stopwatch");
   if (platform !== "win32") {
     const script = pathApi.join(firmware, "scripts",
-      profile === "stable" ? "build_locked_idf.sh" : "build_ble_link_probe.sh");
+      profile === "standard" ? "build_locked_idf.sh" : "build_no_ble_baseline.sh");
     const command = shellScriptInvocation(script, options);
     return { ...command, cwd: root, environment: { ...environment } };
   }
@@ -125,9 +132,13 @@ export function firmwareBuildInvocation(
     environment.PATH ?? "",
   ].filter(Boolean);
   const args = [win32.join(idfPath, "tools", "idf.py")];
-  if (profile === "ble-probe") {
+  if (profile === "no-ble-baseline") {
     const buildDirectory = firmwareBuildDirectory(root, profile, platform, environment);
-    args.push("-B", buildDirectory, "-D", "VIBECODING_BLE_LINK_PROBE=ON");
+    args.push("-B", buildDirectory, "-D", "VIBECODING_BLE_RUNTIME=OFF");
+  } else {
+    // Explicit, so a build directory last configured as the baseline cannot
+    // silently produce a candidate without BLE.
+    args.push("-D", "VIBECODING_BLE_RUNTIME=ON");
   }
   args.push("reconfigure", "build");
   const cmakePath = (path: string): string => path.replaceAll("\\", "/");
