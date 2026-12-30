@@ -1,0 +1,41 @@
+node_modules/
+.pnpm-store/
+coverage/
+artifacts/dsh/*.tgz
+.DS_Store
+__pycache__/
+*.py[cod]
+*.log
+.env
+.env.*
+!.env.example
+build/
+build-*/
+dist/
+.pio/
+tmp/
+.host-fixture-check/
+.host-fixtures/
+.playwright-cli/
+tools/development-dashboard/status.json
+tools/development-dashboard/status.json.*.tmp
+sdkconfig
+sdkconfig.old
+firmware/toolchains/
+firmware/vendor/
+firmware/vibecoding-stopwatch/build/
+firmware/vibecoding-stopwatch/components/
+firmware/vibecoding-stopwatch/managed_components/
+firmware/vibecoding-stopwatch/sdkconfig
+# Legacy in-repository Flash backups (plaintext NVS). New backups default to a
+# per-user data directory; see firmware/README.md.
+firmware/backups/
+# Private local pet art (see README "Local private assets"); never committed.
+firmware/vibecoding-stopwatch/main/assets/images/local/
+firmware/known-good/*.bin
+# local build outputs and release artifacts
+**/bin/
+**/obj/
+artifacts/dsh/**/*.tgz
+*.bak
+integrations/dsh-companion/release/

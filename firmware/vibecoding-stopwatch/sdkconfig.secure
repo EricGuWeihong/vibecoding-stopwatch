@@ -1,0 +1,75 @@
+# Optional hardened configuration, layered on top of sdkconfig.defaults.
+# The default build does NOT use this file.
+#
+# What it does
+# ------------
+# Encrypts the default NVS partition (pairing keys, Bridge auth key, Wi-Fi
+# credentials, BLE bonds) with XTS-AES keys derived at runtime by the ESP32-S3
+# HMAC peripheral from a 256-bit key stored in an eFuse key block. The eFuse key
+# is read-protected by hardware, so a raw Flash dump (esptool read_flash, a
+# full-Flash backup, or desoldering the chip) only yields ciphertext for NVS.
+#
+# What it does NOT do
+# -------------------
+# It does not enable Flash Encryption or Secure Boot. Without Secure Boot,
+# anyone with physical USB access can still flash their own application, and
+# that application can use the same HMAC key to decrypt NVS. Treat this as
+# protection against offline dumps and leaked backups, not against an attacker
+# who holds the watch. Flash Encryption and Secure Boot are intentionally not
+# offered here: both are one-way eFuse changes and grow the bootloader, which in
+# practice means moving the partition table off 0x8000 - colliding with the nvs
+# partition at 0x9000 on watches already in use.
+#
+# Partition table
+# ---------------
+# No change. The HMAC scheme derives its keys from eFuse and needs no
+# `nvs_keys` partition (that partition is only required by the Flash
+# Encryption-based scheme). partitions.csv, the 0x20000 App offset and the
+# 0x4f0000 App size stay as they are, so the guarded App-only flash flow works
+# unchanged; the bootloader and partition table are not rewritten.
+#
+# IRREVERSIBLE: eFuse key burn on first boot
+# ------------------------------------------
+# On the first boot of a build with this file, nvs_flash_init() finds no key with
+# purpose HMAC_UP in eFuse BLOCK_KEY<N> (N = CONFIG_NVS_SEC_HMAC_EFUSE_KEY_ID),
+# generates a random key on the chip and burns it permanently into that block.
+# The key never leaves the chip and cannot be read back, changed or erased.
+# That key block is consumed for good. If the block is already used for another
+# purpose, NVS initialisation fails and the firmware aborts at boot (flash the
+# default build back to recover).
+#
+# Before the first flash of a secure build:
+#   1. Check that the chosen block is empty (read-only command):
+#        python -m espefuse --chip esp32s3 --port <port> summary
+#      KEY_PURPOSE_5 should be USER and BLOCK_KEY5 all zero and not protected.
+#      To use another block, change CONFIG_NVS_SEC_HMAC_EFUSE_KEY_ID below (0-5).
+#   2. Take a full-Flash backup (pnpm firmware:backup --port <port>). Note that
+#      NVS in that backup is still plaintext: delete it once it is no longer
+#      needed.
+#   3. Erase the plaintext NVS partition so the encrypted store starts empty
+#      (secure NVS cannot read plaintext pages):
+#        python -m esptool --chip esp32s3 --port <port> erase_region 0x9000 0x4000
+#   4. Build and flash through the guarded flow. idf.py reads SDKCONFIG_DEFAULTS
+#      from the environment, and an existing sdkconfig takes precedence over
+#      defaults, so remove it first (from firmware/vibecoding-stopwatch/):
+#        PowerShell: Remove-Item sdkconfig; $env:SDKCONFIG_DEFAULTS = "sdkconfig.defaults;sdkconfig.secure"
+#        POSIX sh:   rm sdkconfig; export SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.secure"
+#      then run pnpm firmware:review and pnpm firmware:flash as usual. Delete
+#      sdkconfig again (and unset the variable) before going back to the default
+#      build.
+#
+# Effect on existing watches and pairing data
+# -------------------------------------------
+# All NVS content is lost: the watch must be paired with the Bridge again and
+# Wi-Fi must be configured again. Afterwards the watch can only run builds with
+# NVS encryption and the same key block; a default build cannot read the
+# encrypted NVS (erase NVS and pair again if you go back). A full-Flash backup taken after the switch can only be restored
+# to the same chip, because the key lives in its eFuse.
+
+CONFIG_NVS_ENCRYPTION=y
+CONFIG_NVS_SEC_KEY_PROTECT_USING_HMAC=y
+CONFIG_NVS_SEC_HMAC_EFUSE_KEY_ID=5
+
+# Core dumps contain RAM, including decrypted keys. Keep them off Flash (this is
+# also the default; repeated here so the secure build cannot inherit a change).
+CONFIG_ESP_COREDUMP_ENABLE_TO_NONE=y

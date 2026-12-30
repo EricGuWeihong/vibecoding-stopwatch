@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "algorithm": "sha256",
+  "component": "78__esp-wifi-connect",
+  "upstream_manifest_hash": "ce7fae7707eb63e6c242a7949418669d30c3832db81e5b14a6df02a163b05029",
+  "patch": "esp-wifi-connect-deinitialize.patch",
+  "patch_hash": "dd4c79d8daf30996d53fa47daa322d16418376cdb138d93f3d0850416c8d3e49",
+  "files": [
+    {
+      "path": "include/wifi_manager.h",
+      "upstream_size": 3598,
+      "upstream_hash": "96a29607b4abe22fa20deee3d7325cf19fdb0964fb2ae8944761a8b05c0fd790",
+      "patched_size": 3854,
+      "patched_hash": "87a03c187dbdc8e5cbab854a34730a6c7b5068333d7d0f0568d1694b5124f82c"
+    },
+    {
+      "path": "wifi_manager.cc",
+      "upstream_size": 8301,
+      "upstream_hash": "3346377f3595774d8a8d07b259f4860a9aabaf323e39fba6c1cac598e44d5d20",
+      "patched_size": 9507,
+      "patched_hash": "ba0cf4ee46314410d552410dfd32c2243e78d381e07448f87f999ead03b0e2cc"
+    }
+  ]
+}

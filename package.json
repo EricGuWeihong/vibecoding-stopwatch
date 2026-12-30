@@ -1,0 +1,43 @@
+{
+  "name": "stopwatch-vibe-coding",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "test": "node --test bridge/test/*.test.ts",
+    "test:coverage": "node --experimental-test-coverage --test bridge/test/*.test.ts",
+    "smoke": "node bridge/src/m0-smoke.ts",
+    "smoke:codex": "node bridge/src/codex-readonly-smoke.ts",
+    "smoke:codex-usage": "node bridge/src/codex-account-usage-smoke.ts",
+    "smoke:sessions": "node bridge/src/session-discovery-smoke.ts",
+    "bridge:start": "node bridge/src/runtime/start.ts",
+    "bridge:wifi-smoke": "node bridge/src/network/windows-discovery-smoke.ts",
+    "bridge:pair": "node bridge/src/pairing/pair-cli.ts",
+    "bridge:devices": "node bridge/src/runtime/devices-cli.ts list",
+    "bridge:unpair": "node bridge/src/runtime/devices-cli.ts unpair",
+    "bridge:voice-config": "node bridge/src/asr/voice-config-cli.ts",
+    "bridge:voice-smoke": "node bridge/src/asr/voice-smoke.ts",
+    "bridge:ble-helper-config": "node bridge/src/runtime/ble-helper-config-cli.ts",
+    "bridge:claude-hook-config": "node bridge/src/providers/claude/permission-hook-config-cli.ts",
+    "bridge:claude-hook": "node bridge/src/providers/claude/permission-hook-client.ts",
+    "bridge:doctor": "node bridge/src/runtime/doctor.ts",
+    "bridge:autostart": "node bridge/src/runtime/autostart.ts",
+    "firmware:review": "node bridge/src/firmware/review-firmware.ts",
+    "firmware:review-ble-hil": "node bridge/src/firmware/review-ble-hil-firmware.ts",
+    "firmware:backup": "node bridge/src/firmware/backup-flash.ts",
+    "firmware:flash-ble-hil": "node bridge/src/firmware/flash-ble-hil-firmware.ts",
+    "firmware:ble-budget": "node bridge/src/firmware/review-ble-memory.ts",
+    "firmware:flash": "node bridge/src/firmware/flash-reviewed-firmware.ts",
+    "smoke:claude-usage": "node bridge/src/providers/claude/claude-usage-smoke.ts",
+    "companion:token": "node bridge/src/providers/dsh/companion-token-cli.ts"
+  },
+  "dependencies": {
+    "multicast-dns": "7.2.5",
+    "serialport": "13.0.0",
+    "ws": "8.18.3"
+  }
+}

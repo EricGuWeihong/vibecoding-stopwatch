@@ -1,0 +1,47 @@
+{
+  "project": "VibeCoding StopWatch",
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "summary": "Example status. Copy this file to status.json (git-ignored) and edit it locally; run-node-suite.mjs updates status.json as the Bridge test suite runs.",
+  "activeRun": {
+    "name": "Full Node offline suite",
+    "status": "pending",
+    "startedAt": "2026-01-01T00:00:00.000Z",
+    "completed": 0,
+    "total": 0,
+    "passed": 0,
+    "failed": 0,
+    "skipped": 0,
+    "lastTest": "Not started"
+  },
+  "tests": {
+    "node": {
+      "passed": 0,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": null,
+      "note": "Run node tools/development-dashboard/run-node-suite.mjs to fill this in."
+    }
+  },
+  "agents": [],
+  "phases": [
+    {
+      "id": "P0",
+      "name": "Example phase",
+      "status": "pending",
+      "items": [
+        {
+          "name": "Example item",
+          "status": "pending"
+        }
+      ]
+    }
+  ],
+  "safety": [
+    {
+      "name": "Firmware flashing",
+      "status": "disabled",
+      "detail": "Example entry."
+    }
+  ],
+  "risks": []
+}

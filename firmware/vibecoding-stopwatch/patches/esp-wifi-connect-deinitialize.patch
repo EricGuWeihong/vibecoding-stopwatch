@@ -1,0 +1,60 @@
+--- upstream/include/wifi_manager.h
++++ patched/include/wifi_manager.h
+@@ -62,6 +62,10 @@
+     // ==================== Lifecycle ====================
+     
+     bool Initialize(const WifiManagerConfig& config = WifiManagerConfig{});
++    // Stops every active Wi-Fi role and releases the shared ESP-IDF Wi-Fi
++    // driver. Station/AP objects are destroyed before driver deinit and are
++    // recreated by a later Initialize(); callers must not bypass this method.
++    bool Deinitialize();
+     bool IsInitialized() const;
+ 
+     // ==================== Station Mode ====================
+--- upstream/wifi_manager.cc
++++ patched/wifi_manager.cc
+@@ -98,6 +98,44 @@
+ 
+     initialized_ = true;
+     ESP_LOGI(TAG, "Initialized");
++    return true;
++}
++
++bool WifiManager::Deinitialize() {
++    std::unique_lock<std::mutex> lock(mutex_);
++
++    if (!initialized_) {
++        return true;
++    }
++    const bool notify_station_stopped = station_active_;
++    const bool notify_config_stopped = config_mode_active_;
++    if (station_active_ && station_) {
++        station_->Stop();
++        station_active_ = false;
++    }
++    if (config_mode_active_ && config_ap_) {
++        config_ap_->Stop();
++        config_mode_active_ = false;
++    }
++    // Both destructors call Stop(), so destroy them while the driver still
++    // exists. Keeping these objects until the next Initialize() would let their
++    // destructors stop the newly-created driver during unique_ptr assignment.
++    station_.reset();
++    config_ap_.reset();
++    const esp_err_t result = esp_wifi_deinit();
++    if (result != ESP_OK) {
++        ESP_LOGE(TAG, "WiFi deinit failed: %s", esp_err_to_name(result));
++        return false;
++    }
++    initialized_ = false;
++    lock.unlock();
++    if (notify_station_stopped) {
++        NotifyEvent(WifiEvent::Disconnected);
++    }
++    if (notify_config_stopped) {
++        NotifyEvent(WifiEvent::ConfigModeExit);
++    }
++    ESP_LOGI(TAG, "Deinitialized");
+     return true;
+ }
+ 

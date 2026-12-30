@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>StopWatch Windows 开发状态</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#0b1020; --panel:#141b2d; --panel2:#1a2338; --text:#edf2ff; --muted:#9ba8c7; --line:#2b3855; --green:#42d392; --blue:#6aa8ff; --amber:#f5b942; --red:#ff6b75; --gray:#7f8ba8; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:linear-gradient(145deg,#080d19,#111a2e); color:var(--text); font:14px/1.45 system-ui,"Microsoft YaHei",sans-serif; }
+    main { max-width:1180px; margin:auto; padding:28px 22px 60px; }
+    header { display:flex; justify-content:space-between; gap:20px; align-items:flex-start; margin-bottom:20px; }
+    h1 { margin:0 0 5px; font-size:27px; font-weight:650; letter-spacing:-.02em; }
+    h2 { margin:0 0 14px; font-size:16px; font-weight:650; }
+    .muted { color:var(--muted); }
+    .live { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; color:var(--muted); }
+    .pulse { width:9px; height:9px; border-radius:50%; background:var(--green); box-shadow:0 0 0 5px rgba(66,211,146,.12); }
+    .grid { display:grid; grid-template-columns:repeat(12,1fr); gap:14px; }
+    .panel { background:rgba(20,27,45,.92); border:1px solid var(--line); border-radius:14px; padding:17px; }
+    .summary { grid-column:span 3; }
+    .phases { grid-column:span 8; }
+    .side { grid-column:span 4; display:grid; gap:14px; align-content:start; }
+    .value { font-size:28px; font-weight:700; margin:4px 0; }
+    .label { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+    .phase { display:grid; grid-template-columns:48px 155px 1fr 90px; gap:12px; align-items:center; padding:11px 0; border-top:1px solid var(--line); }
+    .phase:first-of-type { border-top:0; }
+    .phase-id { font-weight:700; }
+    .track { height:8px; background:#263149; border-radius:8px; overflow:hidden; }
+    .bar { height:100%; background:var(--blue); }
+    .status { display:inline-flex; align-items:center; gap:6px; font-weight:600; }
+    .dot { width:8px; height:8px; border-radius:50%; background:var(--gray); flex:none; }
+    .done .dot { background:var(--green); } .in_progress .dot { background:var(--blue); }
+    .blocked .dot { background:var(--red); } .pending .dot,.disabled .dot { background:var(--gray); }
+    .protected .dot { background:var(--green); }
+    .list { display:grid; gap:10px; }
+    .row { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; }
+    .row + .row { padding-top:10px; border-top:1px solid var(--line); }
+    .row-main { min-width:0; }
+    .detail { color:var(--muted); margin-top:2px; font-size:12px; }
+    .badge { border-radius:999px; padding:3px 8px; font-size:11px; font-weight:700; background:#263149; white-space:nowrap; }
+    .badge.done,.badge.protected { color:var(--green); } .badge.in_progress { color:var(--blue); }
+    .badge.blocked { color:var(--red); } .badge.pending,.badge.disabled { color:var(--gray); }
+    .testline { display:flex; gap:14px; align-items:baseline; flex-wrap:wrap; }
+    .good { color:var(--green); } .bad { color:var(--red); } .warn { color:var(--amber); }
+    .repo { grid-column:span 12; display:grid; grid-template-columns:repeat(5,1fr); gap:14px; }
+    .activity { grid-column:span 12; }
+    .activity-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 20px; }
+    .activity-row { display:grid; grid-template-columns:1fr auto; gap:12px; padding:7px 0; border-bottom:1px solid var(--line); min-width:0; }
+    .activity-row code { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    button { font:inherit; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:7px 10px; cursor:pointer; }
+    .repo div { min-width:0; }
+    code { color:#b8d2ff; overflow-wrap:anywhere; }
+    details { margin-top:8px; }
+    details summary { cursor:pointer; color:var(--muted); }
+    ul { margin:8px 0 0; padding-left:20px; }
+    @media(max-width:850px){ .summary{grid-column:span 6}.phases,.side{grid-column:span 12}.repo{grid-template-columns:repeat(2,1fr)} }
+    @media(max-width:560px){ main{padding:20px 14px 44px} header{display:block}.live{margin-top:12px;justify-content:flex-start}.summary{grid-column:span 12}.phase{grid-template-columns:38px 1fr 72px}.phase .track{grid-column:2/4}.repo{grid-template-columns:1fr}.activity-grid{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+<main>
+  <header><div><h1>StopWatch · Windows 适配</h1><div id="summary" class="muted">正在读取状态…</div></div><div class="live"><span class="pulse"></span><span id="live" aria-live="polite">连接本地状态源</span><button id="refresh" type="button">立即刷新</button></div></header>
+  <section class="grid">
+    <div class="panel summary"><div class="label">已完成检查</div><div class="value" id="done">—</div><div class="muted" id="done-note">—</div></div>
+    <div class="panel summary"><div class="label">Node 离线测试</div><div class="value good" id="tests">—</div><div class="muted" id="tests-note">—</div></div>
+    <div class="panel summary"><div class="label">独立阻断</div><div class="value bad" id="blocked">—</div><div class="muted">相同根因不重复计数</div></div>
+    <div class="panel summary"><div class="label">当前执行</div><div class="value" id="run-state">IDLE</div><div class="muted" id="run-note">等待下一项验证</div></div>
+
+    <section class="panel phases"><h2>开发阶段</h2><div id="phases"></div></section>
+    <aside class="side">
+      <section class="panel"><h2>执行者</h2><div class="list" id="agents"></div></section>
+      <section class="panel"><h2>安全边界</h2><div class="list" id="safety"></div></section>
+      <section class="panel"><h2>风险与限制</h2><div class="list" id="risks"></div></section>
+    </aside>
+    <section class="panel repo" id="repo"></section>
+    <section class="panel activity"><h2>最近工作区活动 <span class="muted">· 每 3 秒扫描</span></h2><div class="activity-grid" id="activity"></div></section>
+  </section>
+</main>
+<script>
+  const labels={done:'完成',in_progress:'进行中',blocked:'阻断',pending:'待开始',disabled:'禁用',protected:'受保护',limit:'协议限制'};
+  const esc=(v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const badge=(s)=>`<span class="badge ${esc(s)}">${esc(labels[s]||s)}</span>`;
+  let pollCount=0, previousFingerprint='';
+  function render(data){
+    document.getElementById('summary').textContent=data.summary;
+    const items=data.phases.flatMap(p=>p.items), done=items.filter(i=>i.status==='done').length;
+    document.getElementById('done').textContent=`${done}/${items.length}`;
+    document.getElementById('done-note').textContent=`${items.filter(i=>i.status==='in_progress').length} 进行中 · ${items.filter(i=>i.status==='pending').length} 待开始`;
+    document.getElementById('tests').textContent=`${data.tests.node.passed} PASS`;
+    document.getElementById('tests-note').textContent=`${data.tests.node.failed} failed · ${data.tests.node.skipped} skipped · exit ${data.tests.node.exitCode}`;
+    document.getElementById('blocked').textContent=data.risks.filter(i=>i.level==='blocker').length;
+    const run=data.activeRun;
+    document.getElementById('run-state').textContent=run?.status==='running'?`${run.completed}/${run.total||'?'}`:run?.status==='failed'?'FAILED':run?.status==='passed'?'PASSED':'IDLE';
+    document.getElementById('run-state').className=`value ${run?.status==='failed'?'bad':run?.status==='passed'?'good':run?.status==='running'?'warn':''}`;
+    document.getElementById('run-note').textContent=run?`${run.name}${run.lastTest?` · ${run.lastTest}`:''}`:'等待下一项验证';
+    document.getElementById('phases').innerHTML=data.phases.map(p=>{
+      const complete=p.items.filter(i=>i.status==='done').length, percent=Math.round(complete/p.items.length*100);
+      return `<div class="phase"><div class="phase-id">${esc(p.id)}</div><div><strong>${esc(p.name)}</strong><details><summary>${complete}/${p.items.length} 项完成</summary><ul>${p.items.map(i=>`<li>${esc(i.name)} · ${esc(labels[i.status]||i.status)}</li>`).join('')}</ul></details></div><div class="track" aria-label="${esc(p.name)} ${percent}%"><div class="bar" style="width:${percent}%"></div></div><div class="status ${esc(p.status)}"><span class="dot"></span>${esc(labels[p.status]||p.status)}</div></div>`;
+    }).join('');
+    document.getElementById('agents').innerHTML=data.agents.map(a=>`<div class="row"><div class="row-main"><strong>${esc(a.name)}</strong><div class="detail">${esc(a.work)}</div></div>${badge(a.status)}</div>`).join('');
+    document.getElementById('safety').innerHTML=data.safety.map(a=>`<div class="row"><div class="row-main"><strong>${esc(a.name)}</strong><div class="detail">${esc(a.detail)}</div></div>${badge(a.status)}</div>`).join('');
+    document.getElementById('risks').innerHTML=data.risks.map(a=>`<div class="row"><div class="row-main"><strong>${esc(a.title)}</strong><div class="detail">${esc(a.detail)}</div></div>${badge(a.level==='blocker'?'blocked':a.level)}</div>`).join('');
+    const r=data.repository;
+    document.getElementById('repo').innerHTML=`<div><div class="label">Branch</div><code>${esc(r.branch)}</code></div><div><div class="label">HEAD</div><code>${esc(r.head)}</code></div><div><div class="label">origin/main</div><code>${esc(r.upstream)}</code></div><div><div class="label">Changed</div><strong>${r.changedFiles}</strong> files</div><div><div class="label">Untracked</div><strong>${r.untrackedFiles}</strong> files</div>`;
+    document.getElementById('activity').innerHTML=r.activity.length?r.activity.map(item=>`<div class="activity-row"><code>${esc(item.path)}</code><span class="muted">${new Date(item.modifiedAt).toLocaleTimeString()}</span></div>`).join(''):'<span class="muted">当前没有未提交文件活动</span>';
+    pollCount+=1;
+    const fingerprint=JSON.stringify([data.updatedAt,r.head,r.changedFiles,r.untrackedFiles,r.activity]);
+    const changed=previousFingerprint&&previousFingerprint!==fingerprint;
+    previousFingerprint=fingerprint;
+    document.getElementById('live').textContent=`轮询 #${pollCount} · ${new Date(data.liveAt).toLocaleTimeString()}${changed?' · 检测到变化':''}`;
+  }
+  async function refresh(){try{const response=await fetch(`/api/status?t=${Date.now()}`,{cache:'no-store'});if(!response.ok)throw new Error(`HTTP ${response.status}`);render(await response.json());}catch(error){document.getElementById('live').textContent=`状态源不可用 · ${error.message}`;}}
+  document.getElementById('refresh').addEventListener('click',refresh);
+  refresh(); setInterval(refresh,3000);
+</script>
+</body>
+</html>

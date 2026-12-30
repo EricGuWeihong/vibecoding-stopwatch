@@ -1,0 +1,14 @@
+# Which dependencies may run install-time build scripts.
+#
+# pnpm runs no dependency's install script unless it is listed here, and every
+# package with one must be given an explicit answer. This project has exactly
+# one: @serialport/bindings-cpp, whose install script is `node-gyp-build`.
+#
+# It is denied. The package ships prebuilt binaries for every platform the
+# Bridge supports (win32-x64/arm64/ia32, darwin-x64+arm64, linux-x64/arm/arm64)
+# and loads them at run time without the script having run, so installing needs
+# no compiler and executes no third-party code. The script would only matter on
+# a platform with no prebuilt binary, where it compiles the addon from source;
+# to build there, change this to `true` and install again.
+allowBuilds:
+  '@serialport/bindings-cpp': false

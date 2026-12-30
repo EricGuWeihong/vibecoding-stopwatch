@@ -1,0 +1,13 @@
+[
+  { "heard": "Claude code", "canonical": "Claude Code", "protected": true },
+  { "heard": "claude code", "canonical": "Claude Code", "protected": true },
+  { "heard": "Cloud Code", "canonical": "Claude Code", "protected": true },
+  { "heard": "cloud code", "canonical": "Claude Code", "protected": true },
+  { "heard": "克劳德", "canonical": "Claude", "protected": true },
+  { "heard": "code x", "canonical": "Codex", "protected": true },
+  { "heard": "Code X", "canonical": "Codex", "protected": true },
+  { "heard": "Code x", "canonical": "Codex", "protected": true },
+  { "heard": "codex", "canonical": "Codex", "protected": true },
+  { "heard": "deep seek", "canonical": "DeepSeek", "protected": true },
+  { "heard": "Deep Seek", "canonical": "DeepSeek", "protected": true }
+]

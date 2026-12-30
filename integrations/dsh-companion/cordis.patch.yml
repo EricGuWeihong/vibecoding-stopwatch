@@ -1,0 +1,10 @@
+- insert:
+    - id: vibecoding-deepseek-harness-companion
+      name: vibecoding-deepseek-harness-companion
+      config:
+        port: 27971
+        approvals: false
+        maxRequestBytes: 16384
+        maxDraftChars: 8192
+        replayTtlMs: 300000
+        maxReplayEntries: 1024

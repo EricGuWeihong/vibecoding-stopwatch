@@ -1,0 +1,134 @@
+# This file was generated using idf.py save-defconfig. It can be edited manually.
+# Espressif IoT Development Framework (ESP-IDF) 5.5.4 Project Minimal Configuration
+#
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_BLUEDROID_ENABLED=n
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+CONFIG_BT_CONTROLLER_ENABLED=y
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=n
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=y
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=y
+CONFIG_BT_NIMBLE_GATT_CLIENT=n
+CONFIG_BT_NIMBLE_GATT_SERVER=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+CONFIG_BT_NIMBLE_MAX_BONDS=1
+CONFIG_BT_NIMBLE_MAX_CCCDS=2
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=256
+CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT=n
+CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
+CONFIG_BT_NIMBLE_SM_LEGACY=y
+CONFIG_BT_NIMBLE_SM_SC=y
+CONFIG_BT_NIMBLE_SM_SC_ONLY=0
+CONFIG_BT_NIMBLE_CRYPTO_STACK_MBEDTLS=y
+CONFIG_BT_NIMBLE_LOG_LEVEL_NONE=y
+CONFIG_BT_NIMBLE_PRINT_ERR_NAME=n
+CONFIG_BT_NIMBLE_PROX_SERVICE=n
+CONFIG_BT_NIMBLE_ANS_SERVICE=n
+CONFIG_BT_NIMBLE_CTS_SERVICE=n
+CONFIG_BT_NIMBLE_HTP_SERVICE=n
+CONFIG_BT_NIMBLE_IPSS_SERVICE=n
+CONFIG_BT_NIMBLE_TPS_SERVICE=n
+CONFIG_BT_NIMBLE_IAS_SERVICE=n
+CONFIG_BT_NIMBLE_LLS_SERVICE=n
+CONFIG_BT_NIMBLE_SPS_SERVICE=n
+CONFIG_BT_NIMBLE_HR_SERVICE=n
+CONFIG_BT_NIMBLE_BAS_SERVICE=n
+CONFIG_BT_NIMBLE_DIS_SERVICE=n
+CONFIG_BT_NIMBLE_DTM_MODE_TEST=n
+CONFIG_BT_NIMBLE_UTIL_API=n
+CONFIG_BT_NIMBLE_EXTRA_ADV_FIELDS=n
+CONFIG_BT_NIMBLE_ENABLE_CONN_REATTEMPT=n
+CONFIG_BT_NIMBLE_HS_PVCY=n
+CONFIG_BT_NIMBLE_SM_SIGN_CNT=n
+CONFIG_BT_NIMBLE_CPFD_CAFD=n
+CONFIG_BT_NIMBLE_RECONFIG_MTU=n
+CONFIG_BT_NIMBLE_CHK_HOST_STATUS=n
+CONFIG_BT_CTRL_DTM_ENABLE=n
+# Despite the name this is not merely the central role: ESP-IDF guards the whole
+# connection function table with it (`#if CONFIG_BT_CTRL_BLE_MASTER ->
+# ble_con_funcs_reset()`), so a peripheral cannot accept a connection without it.
+# Measured: connectable advertising failed with rc=530 (invalid HCI parameters)
+# while a non-connectable advertisement on the same radio and data succeeded.
+# It was set to n to save controller memory, which silently cost the Watch the
+# ability to be connected to at all.
+CONFIG_BT_CTRL_BLE_MASTER=y
+CONFIG_BT_CTRL_BLE_SCAN=n
+CONFIG_BT_CTRL_BLE_SECURITY_ENABLE=y
+CONFIG_LV_USE_CLIB_MALLOC=y
+CONFIG_LV_USE_CLIB_STRING=y
+CONFIG_LV_USE_CLIB_SPRINTF=y
+CONFIG_LV_CACHE_DEF_SIZE=1048576
+CONFIG_LV_IMAGE_HEADER_CACHE_DEF_CNT=2
+CONFIG_LV_FONT_MONTSERRAT_10=y
+CONFIG_LV_FONT_MONTSERRAT_16=y
+CONFIG_LV_FONT_MONTSERRAT_18=y
+CONFIG_LV_FONT_MONTSERRAT_22=y
+CONFIG_LV_FONT_MONTSERRAT_28=y
+# CONFIG_LV_FONT_MONTSERRAT_36 is not set
+CONFIG_LV_USE_FS_STDIO=y
+CONFIG_LV_FS_STDIO_LETTER=65
+CONFIG_LV_FS_STDIO_CACHE_SIZE=1048576
+CONFIG_LV_USE_LODEPNG=y
+CONFIG_LV_USE_TJPGD=y
+CONFIG_LV_USE_DEMO_BENCHMARK=y
+CONFIG_LV_USE_DEMO_STRESS=y
+CONFIG_LV_USE_DEMO_SMARTWATCH=y
+
+# Route the console to USB-Serial/JTAG so panic backtraces are readable.
+#
+# The default put the primary console on UART0 - physical pins that are not
+# broken out on this device - with USB only as secondary. Panic output goes to
+# the primary console, so every crash was silent and every "boot log capture"
+# read 0 bytes. That was long attributed to a USB handle problem; the real cause
+# was this setting.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# Core dumps capture RAM, which holds the pairing key, the Bridge auth key and
+# Wi-Fi credentials in plaintext. Never persist them to the `coredump` partition
+# (it stays in partitions.csv only so the existing layout does not move). The
+# panic handler still prints the register dump and backtrace on the console
+# above, which is what crash diagnosis uses. This equals the ESP-IDF default and
+# is pinned so a menuconfig change cannot silently start writing secrets to Flash.
+CONFIG_ESP_COREDUMP_ENABLE_TO_NONE=y
+
+# Internal RAM is fragmented by many small allocations - measured at 1,435 blocks
+# averaging 126 bytes - which left 98 KB free but a largest contiguous block of
+# only 30 KB. The BLE controller needs 47 KB contiguous, so the transport was
+# rejected by its runtime gate even though free memory passed comfortably.
+# Lowering the threshold sends mid-sized allocations to PSRAM and leaves internal
+# RAM for what genuinely needs it, rather than reserving a block BLE may never
+# use. Kept at 4096 rather than the minimum: PSRAM is slower, and UI smoothness
+# and audio capture must not pay for a transport that is only a fallback.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=2048
+
+# The controller sized itself for 6 simultaneous BLE activities while this device
+# is a peripheral that talks to exactly one Bridge. That default drove the 38.9 KB
+# contiguous controller allocation the runtime gate could never satisfy. Sizing it
+# for the single connection actually used is the same principle as the rest of the
+# transport work: allocate for real need, not for a reserved worst case.
+CONFIG_BT_CTRL_BLE_MAX_ACT=2
+
+# Pets are animated GIFs rather than single stills, so the decoder has to be in
+# the image. The alternative was pre-decoding every frame into an lv_image_dsc_t
+# array: 10 frames at 100x140 RGB565 is 273 KB of flash for one state of one
+# provider, which does not scale past the two pets already shipping.
+#
+# LV_GIF_CACHE_DECODE_DATA is deliberately left off. It buys speed with a 16 KB
+# RAM cache, and internal RAM is the resource this project has none of - the BLE
+# runtime gate exists because the controller allocation barely fits. A pet that
+# redraws at 6-7 fps does not need the acceleration; a transport that fails to
+# start is a real regression.
+CONFIG_LV_USE_GIF=y

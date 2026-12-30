@@ -1,0 +1,31 @@
+## IDF Component Manager Manifest File
+dependencies:
+  ## Required IDF version
+  idf:
+    version: '>=4.1.0'
+  # # Put list of dependencies here
+  # # For components maintained by Espressif:
+  # component: "~1.0.0"
+  # # For 3rd party components:
+  # username/component: ">=1.0.0,<2.0.0"
+  # username2/component2:
+  #   version: "~1.0.0"
+  #   # For transient dependencies `public` flag can be set.
+  #   # `public` flag doesn't have an effect dependencies of the `main` component.
+  #   # All dependencies of `main` are public by default.
+  #   public: true
+  # Registry components are pinned to exact versions (==) that match the
+  # committed dependencies.lock, which also records each component_hash.
+  # Transitive dependencies are pinned here too so that a re-solve cannot pick
+  # a newer release: esp-opus comes from esp-opus-encoder (^1.0.5) and
+  # cmake_utilities from i2c_bus and the BMI270 component ('*' / 0.*).
+  # Bump a version only together with a regenerated dependencies.lock.
+  espressif/esp_codec_dev: "==1.6.2"
+  espressif/i2c_bus: "==1.5.2"
+  espressif/esp-dsp: "==1.8.2"
+  espressif/cmake_utilities: "==0.5.3"
+  78/esp-wifi-connect: "==3.1.3"
+  # Opus encoding moves the upload off PCM: 8 KiB of PCM carries 0.25s of audio
+  # and measured 1761ms per chunk, i.e. 7x slower than real time.
+  78/esp-opus-encoder: "==2.4.1"
+  78/esp-opus: "==1.0.5"

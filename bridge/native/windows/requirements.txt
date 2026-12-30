@@ -1,0 +1,13 @@
+# Python packages used by VibeCodingInputHelper.py, pinned to exact versions.
+#
+# The helper reads the focused window and synthesises keystrokes, so what it
+# imports is part of what can type on this computer. Install exactly these:
+#
+#   py -3 -m pip install --user -r bridge\native\windows\requirements.txt
+#
+# pywinauto is needed only for Claude Desktop task switching (UI Automation);
+# every other command uses the Windows API through the standard library.
+pywinauto==0.6.9
+comtypes==1.4.16
+pywin32==311
+six==1.16.0

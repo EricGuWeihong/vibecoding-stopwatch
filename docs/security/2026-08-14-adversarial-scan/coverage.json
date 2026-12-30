@@ -1,0 +1,84 @@
+{
+  "completeness": "complete",
+  "deferred": [],
+  "documentType": "codex-security.coverage",
+  "excludePaths": [
+    "firmware/vibecoding-stopwatch/main/hal/utils/config_ap/",
+    "firmware/vibecoding-stopwatch/main/hal/hal_badge.cpp"
+  ],
+  "explicitExclusions": [
+    {
+      "pattern": "firmware/vibecoding-stopwatch/main/hal/utils/config_ap/** and hal_badge.cpp",
+      "reason": "Unmodified upstream Badge editor is outside the VibeCoding product scope and the user explicitly prohibited changes to original firmware apps."
+    },
+    {
+      "pattern": "firmware/toolchains/** and firmware/vibecoding-stopwatch/managed_components/**",
+      "reason": "Vendored toolchains and upstream dependencies were integrity-checked against locked checksums, not re-audited as product source."
+    }
+  ],
+  "includePaths": [
+    "bridge/src/",
+    "bridge/native/macos/",
+    "bridge/native/windows/",
+    "firmware/vibecoding-stopwatch/main/apps/app_vibe_coding/",
+    "firmware/vibecoding-stopwatch/main/hal/hal_audio.cpp",
+    "firmware/vibecoding-stopwatch/main/hal/hal.h",
+    "simulator/src/"
+  ],
+  "inventoryStrategy": "scoped_path",
+  "mode": "scoped_path",
+  "openQuestions": [],
+  "scanId": "vibecoding-2026-08-14",
+  "schemaVersion": "1.0",
+  "surfaces": [
+    {
+      "disposition": "no_issue_found",
+      "id": "watch_transport_auth",
+      "label": "Watch Wi-Fi/BLE transport authentication, encryption and replay control",
+      "notes": "HMAC envelopes, lease epochs, replay guards, BLE AES-GCM records, encrypted bonded GATT writes and single-connection checks were reviewed.",
+      "receiptRefs": []
+    },
+    {
+      "disposition": "no_issue_found",
+      "id": "provider_approval_authorization",
+      "label": "Codex and Claude approval, session grant and interrupt authorization",
+      "notes": "Approval decisions are bound to request, host, provider, session, lease and controller; absent Codex decisions no longer invent session approval and Claude session suggestions require exact visible scope.",
+      "receiptRefs": []
+    },
+    {
+      "disposition": "no_issue_found",
+      "id": "approval_human_confirmation",
+      "label": "Human-visible Watch approval confirmation",
+      "notes": "The Watch renders the exact bounded operation detail in a wrapped scrollable area before exposing approval actions.",
+      "receiptRefs": []
+    },
+    {
+      "disposition": "no_issue_found",
+      "id": "voice_cloud_boundary",
+      "label": "Voice capture, Bailian WebSocket and transcript refinement",
+      "notes": "PCM sizes, event queue bytes/count, sentence IDs/count, aggregate transcript and absolute completion time are bounded; API keys are not logged.",
+      "receiptRefs": []
+    },
+    {
+      "disposition": "no_issue_found",
+      "id": "local_secret_storage",
+      "label": "Runtime TLS, paired Watch, Claude Hook and Bailian secret files",
+      "notes": "Sensitive reads reject symlinks, non-regular files, ownership/mode violations and open-time replacement; Windows ACL checks run on Windows.",
+      "receiptRefs": []
+    },
+    {
+      "disposition": "no_issue_found",
+      "id": "native_helper_execution",
+      "label": "Native BLE helper process boundary",
+      "notes": "The helper is absolute-path configured, SHA-256 pinned and revalidated before initial launch and supervised restart; process calls do not invoke a shell.",
+      "receiptRefs": []
+    },
+    {
+      "disposition": "no_issue_found",
+      "id": "resource_exhaustion",
+      "label": "Parser, queue and subprocess resource bounds",
+      "notes": "Snapshot, command, voice, BLE fragment, helper control, provider stdout and cloud event paths have explicit size/count/deadline bounds.",
+      "receiptRefs": []
+    }
+  ]
+}

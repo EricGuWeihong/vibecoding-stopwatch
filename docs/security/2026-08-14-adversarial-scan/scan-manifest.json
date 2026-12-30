@@ -1,0 +1,93 @@
+{
+  "documentType": "codex-security.scan-manifest",
+  "scan": {
+    "artifacts": [
+      {
+        "mediaType": "application/json",
+        "path": "findings.json",
+        "sha256": "e985920b4d2bb0300835031a9eeb21ae5ce612318de7a88b8f192156cab8cf6d"
+      },
+      {
+        "mediaType": "application/json",
+        "path": "coverage.json",
+        "sha256": "9e2cf780b45d1c3507e32de2f1bd3925134d80b4b8cc84434331e57ff5a39c36"
+      }
+    ],
+    "completedAt": "2026-08-14T21:00:00+08:00",
+    "coverageRef": "coverage.json",
+    "findingsRef": "findings.json",
+    "id": "vibecoding-2026-08-14",
+    "producer": {
+      "name": "codex-security-plugin",
+      "version": "0.1.18"
+    },
+    "scope": {
+      "excludePaths": [
+        "firmware/vibecoding-stopwatch/main/hal/utils/config_ap/",
+        "firmware/vibecoding-stopwatch/main/hal/hal_badge.cpp"
+      ],
+      "includePaths": [
+        "bridge/src/",
+        "bridge/native/macos/",
+        "bridge/native/windows/",
+        "firmware/vibecoding-stopwatch/main/apps/app_vibe_coding/",
+        "firmware/vibecoding-stopwatch/main/hal/hal_audio.cpp",
+        "firmware/vibecoding-stopwatch/main/hal/hal.h",
+        "simulator/src/"
+      ],
+      "limitations": [
+        "The StopWatch remained powered off and USB was not accessed by instruction.",
+        "Windows MSIX build, enterprise Bluetooth policy and runtime ACL enforcement require a managed Windows 11 host.",
+        "RF denial of service, physical power and battery measurements require hardware instrumentation."
+      ],
+      "runtimeStatus": "214 automated tests, 11 firmware Host fixtures, stable and BLE HIL Xtensa builds passed; physical Watch and managed Windows device HIL intentionally not run.",
+      "summary": "Single-pass adversarial review of the VibeCoding Watch app, desktop Bridge, native BLE helpers, voice boundary and simulator state projection.",
+      "validationMode": "Static source validation plus automated fault injection and offline production builds."
+    },
+    "sealedAt": "2026-08-14T21:00:00+08:00",
+    "startedAt": "2026-08-14T13:00:00+08:00",
+    "status": "completed",
+    "target": {
+      "displayName": "M5 StopWatch VibeCoding",
+      "kind": "directory_snapshot",
+      "snapshotDigest": "codex-security-snapshot/v1:sha256:881f7e020123312ae02e5d6f7585841ae2f50d206ada9ea4b88c311c92d4dd06",
+      "targetId": "vibecoding-stopwatch-2026-08-14"
+    },
+    "threatModel": {
+      "assets": [
+        "Codex and Claude execution authority",
+        "Watch controller lease and pairing keys",
+        "TLS private key and Bailian/Claude credentials",
+        "Voice recordings, transcripts and reviewed prompts",
+        "Bridge availability and exactly-once command delivery"
+      ],
+      "assumptions": [
+        "The operating system, logged-in user account and official provider binaries are trusted administrative boundaries.",
+        "The configured Bailian endpoint is authenticated by TLS but may fail or emit hostile valid data.",
+        "Physical possession and RF availability are tested separately in HIL."
+      ],
+      "attackerCapabilities": [
+        "Influence repository prompts or provider-generated approval requests",
+        "Join the same LAN or transmit nearby BLE traffic",
+        "Return excessive but protocol-valid cloud events",
+        "Act as another unprivileged local principal where operating-system ACLs permit"
+      ],
+      "securityObjectives": [
+        "Never approve a hidden or broader operation than the user saw",
+        "Only the current controller may mutate an exact managed session",
+        "Bound all externally controlled memory, time and subprocess output",
+        "Keep credentials private and reject replaceable sensitive files",
+        "Never silently replay ambiguous provider submissions"
+      ],
+      "summary": "Protect provider approvals, reviewed voice prompts, paired Watch control and host secrets against malicious repositories/model output, nearby BLE peers, LAN peers, compromised cloud streams and other local principals.",
+      "trustBoundaries": [
+        "Watch to Bridge over Wi-Fi HTTPS or BLE GATT",
+        "Bridge to Codex App Server and Claude CLI/Hook",
+        "Bridge to Bailian WebSocket and HTTPS services",
+        "Bridge to current-user native BLE helper",
+        "Persistent current-user configuration to runtime process"
+      ]
+    }
+  },
+  "schemaVersion": "1.0"
+}

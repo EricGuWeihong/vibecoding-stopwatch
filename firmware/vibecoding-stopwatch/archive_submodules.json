@@ -1,0 +1,16 @@
+{
+  "https://github.com/lbuque/BMI270_BMM150_Sensor.git#ae8bc480bca638d3458e65d5e9a4fff4270c1430": [
+    {
+      "url": "https://github.com/boschsensortec/BMI270_SensorAPI.git",
+      "path": "src/BMI270_SensorAPI",
+      "ref": "41129fcfe39c583ee5462d79195741945d51c1fe",
+      "tree": "d92e2a136c4beee1ebed056a383952621d1867fa"
+    },
+    {
+      "url": "https://github.com/boschsensortec/BMM150_SensorAPI.git",
+      "path": "src/BMM150_SensorAPI",
+      "ref": "0dce0617873cda1f6d51f6b7b961fdc2641e0c7c",
+      "tree": "2a7531235fb9a200ecef1245802ae5a1ef263ae4"
+    }
+  ]
+}
